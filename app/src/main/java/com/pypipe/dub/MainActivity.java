@@ -19,6 +19,7 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.provider.MediaStore;
 import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
 import android.speech.tts.Voice;
 import android.util.Rational;
 import android.view.Gravity;
@@ -137,7 +138,7 @@ public class MainActivity extends AppCompatActivity {
         loadingBox.addView(spinner, spParams);
 
         TextView loadingText = new TextView(this);
-        loadingText.setText("Iniciando PyPipe Dub v7...");
+        loadingText.setText("Iniciando PyPipe Dub v8...");
         loadingText.setTextColor(Color.parseColor("#FF0033"));
         loadingText.setTextSize(16f);
         FrameLayout.LayoutParams txParams = new FrameLayout.LayoutParams(
@@ -227,6 +228,16 @@ public class MainActivity extends AppCompatActivity {
         stopService(new Intent(this, PlaybackService.class));
     }
 
+    private void notifySpeechFinished(String utteranceId) {
+        if (webView != null && pageLoaded && utteranceId != null) {
+            final String safeId = utteranceId.replace("'", "");
+            runOnUiThread(() -> webView.evaluateJavascript(
+                    "window.onAndroidSpeechDone && window.onAndroidSpeechDone('" + safeId + "');",
+                    null
+            ));
+        }
+    }
+
     private void initTts() {
         tts = new TextToSpeech(this, status -> {
             if (status == TextToSpeech.SUCCESS) {
@@ -234,6 +245,28 @@ public class MainActivity extends AppCompatActivity {
                 if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
                     tts.setLanguage(new Locale("pt"));
                 }
+                tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                    @Override
+                    public void onStart(String utteranceId) {
+                    }
+
+                    @Override
+                    public void onDone(String utteranceId) {
+                        notifySpeechFinished(utteranceId);
+                    }
+
+                    @Override
+                    public void onError(String utteranceId) {
+                        notifySpeechFinished(utteranceId);
+                    }
+
+                    @Override
+                    public void onStop(String utteranceId, boolean interrupted) {
+                        if (!interrupted) {
+                            notifySpeechFinished(utteranceId);
+                        }
+                    }
+                });
                 ttsReady = true;
                 if (pageLoaded && webView != null) {
                     runOnUiThread(() -> webView.evaluateJavascript("window.refreshAndroidVoices && window.refreshAndroidVoices();", null));
@@ -358,7 +391,9 @@ public class MainActivity extends AppCompatActivity {
                         o.put("name", v.getName());
                         String country = loc.getCountry();
                         String region = "BR".equalsIgnoreCase(country) ? "Brasil" : ("PT".equalsIgnoreCase(country) ? "Portugal" : country);
-                        String quality = v.isNetworkConnectionRequired() ? "Online" : "Offline";
+                        boolean isLocal = !v.isNetworkConnectionRequired();
+                        String quality = isLocal ? "Offline" : "Online";
+                        o.put("local", isLocal);
                         o.put("label", "Voz PT-" + region + " #" + idx + " (" + quality + ")");
                         arr.put(o);
                         idx++;
@@ -444,13 +479,19 @@ public class MainActivity extends AppCompatActivity {
 
         @JavascriptInterface
         public void speak(String text, float rate, float volume) {
+            speakWithId(text, rate, volume, "pypipe_dub_" + System.currentTimeMillis());
+        }
+
+        @JavascriptInterface
+        public void speakWithId(String text, float rate, float volume, String uttId) {
             if (!ttsReady || tts == null || text == null || text.trim().isEmpty()) return;
+            final String id = (uttId != null && !uttId.isEmpty()) ? uttId : ("pypipe_dub_" + System.currentTimeMillis());
             runOnUiThread(() -> {
                 tts.setPitch(currentPitch);
-                tts.setSpeechRate(Math.max(0.5f, Math.min(2.5f, rate)));
+                tts.setSpeechRate(Math.max(0.5f, Math.min(2.6f, rate)));
                 Bundle params = new Bundle();
                 params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, Math.max(0f, Math.min(1f, volume)));
-                tts.speak(text, TextToSpeech.QUEUE_FLUSH, params, "pypipe_dub_" + System.currentTimeMillis());
+                tts.speak(text, TextToSpeech.QUEUE_FLUSH, params, id);
             });
         }
 

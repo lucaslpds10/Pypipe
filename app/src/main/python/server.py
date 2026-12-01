@@ -106,6 +106,63 @@ def translate_batch_to_pt(texts):
     return translated
 
 
+def normalize_cues(raw_cues):
+    """Remove sobreposições de tempo e agrupa fragmentos muito curtos para leitura fluida."""
+    if not raw_cues:
+        return []
+
+    raw_cues.sort(key=lambda c: c["start"])
+
+    cleaned = []
+    for c in raw_cues:
+        text = re.sub(r"\s+", " ", str(c.get("text", ""))).strip()
+        if not text:
+            continue
+        start = max(0.0, float(c["start"]))
+        end = max(start + 0.4, float(c["end"]))
+        if cleaned:
+            prev = cleaned[-1]
+            if prev["text"] == text or text in prev["text"]:
+                prev["end"] = max(prev["end"], end)
+                continue
+            if text.startswith(prev["text"]) and (start - prev["start"]) < 2.5:
+                prev["text"] = text
+                prev["end"] = max(prev["end"], end)
+                continue
+            if prev["end"] > start:
+                prev["end"] = round(start, 2)
+        cleaned.append({"start": round(start, 2), "end": round(end, 2), "text": text})
+
+    merged = []
+    for c in cleaned:
+        if merged:
+            prev = merged[-1]
+            gap = c["start"] - prev["end"]
+            prev_dur = prev["end"] - prev["start"]
+            combined_dur = c["end"] - prev["start"]
+            combined_len = len(prev["text"]) + 1 + len(c["text"])
+            ends_sentence = prev["text"].endswith((".", "!", "?", "…"))
+            if (
+                not ends_sentence
+                and gap <= 0.35
+                and (prev_dur < 2.0 or len(prev["text"]) < 28)
+                and combined_dur <= 6.0
+                and combined_len <= 115
+            ):
+                prev["text"] = f"{prev['text']} {c['text']}".strip()
+                prev["end"] = c["end"]
+                continue
+        merged.append(c)
+
+    for i in range(len(merged) - 1):
+        if merged[i]["end"] > merged[i + 1]["start"]:
+            merged[i]["end"] = merged[i + 1]["start"]
+        if merged[i]["end"] <= merged[i]["start"]:
+            merged[i]["end"] = round(merged[i]["start"] + 0.3, 2)
+
+    return merged
+
+
 def parse_json3_subtitles(raw_text):
     data = json.loads(raw_text)
     cues = []
@@ -119,11 +176,9 @@ def parse_json3_subtitles(raw_text):
             continue
         start = ev.get("tStartMs", 0) / 1000.0
         dur = ev.get("dDurationMs", 3000) / 1000.0
-        end = start + max(dur, 1.5)
-        if cues and cues[-1]["text"] == text:
-            continue
+        end = start + max(dur, 1.0)
         cues.append({"start": round(start, 2), "end": round(end, 2), "text": text})
-    return cues
+    return normalize_cues(cues)
 
 
 def vtt_time_to_sec(ts):
@@ -151,10 +206,8 @@ def parse_vtt_subtitles(raw_text):
         text = re.sub(r"\s+", " ", text).strip()
         if not text:
             continue
-        if cues and (cues[-1]["text"] == text or text in cues[-1]["text"]):
-            continue
         cues.append({"start": round(start, 2), "end": round(end, 2), "text": text})
-    return cues
+    return normalize_cues(cues)
 
 
 def load_tracks_cues(tracks, force_tlang_pt=False):

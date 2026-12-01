@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>PyPipe Dub v7</title>
+  <title>PyPipe Dub v8</title>
   <style>
     :root {
       --bg: #0f0f0f;
@@ -200,6 +200,18 @@
       margin-bottom: 10px;
     }
     #liveSubtitle { font-size: 1rem; font-weight: 600; color: #fff; line-height: 1.35; }
+    #syncIndicator { font-size: 0.72rem; color: var(--green); margin-top: 4px; }
+    .sync-row {
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.8rem;
+    }
+    .sync-toggle { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; font-weight: 600; color: var(--green); }
 
     /* Fullscreen Mode */
     body.is-fullscreen header,
@@ -397,7 +409,7 @@
     <div class="header-top">
       <div class="logo">
         <span class="logo-icon">▶</span>
-        PyPipe Dub <small>v7 Pro</small>
+        PyPipe Dub <small>v8 Pro • Voz Sincronizada</small>
       </div>
       <div style="display:flex; gap:6px;">
         <button type="button" onclick="toggleSection('mixerBox')">🎙 Dub/Voz</button>
@@ -463,6 +475,7 @@
 
       <div class="subtitle-box">
         <div id="liveSubtitle">Carregando legendas em Português...</div>
+        <div id="syncIndicator"></div>
       </div>
 
       <div class="below-player">
@@ -525,12 +538,31 @@
           </select>
         </div>
         <div>
-          <label for="dubRate"><strong>Velocidade da Voz:</strong> <span id="dubRateVal">1.15x</span></label>
-          <input id="dubRate" type="range" min="0.7" max="1.8" step="0.05" value="1.15" style="width:100%; margin-top:8px;" oninput="updateRate()">
+          <label for="dubRate"><strong>Velocidade Base:</strong> <span id="dubRateVal">1.20x</span></label>
+          <input id="dubRate" type="range" min="0.7" max="2.2" step="0.05" value="1.20" style="width:100%; margin-top:8px;" oninput="updateRate()">
         </div>
         <div>
           <label for="dubPitch"><strong>Tom da Voz (Grave/Agudo):</strong> <span id="dubPitchVal">1.00</span></label>
           <input id="dubPitch" type="range" min="0.6" max="1.5" step="0.05" value="1.00" style="width:100%; margin-top:8px;" oninput="updatePitch()">
+        </div>
+      </div>
+
+      <div class="sync-row">
+        <label class="sync-toggle">
+          <input type="checkbox" id="autoSyncToggle" checked onchange="autoSyncRate = this.checked">
+          ⚡ Auto-Sincronia
+        </label>
+        <label class="sync-toggle">
+          <input type="checkbox" id="noCutToggle" checked onchange="noCutMode = this.checked">
+          🛡 Não cortar frases
+        </label>
+        <div style="display:flex; align-items:center; gap:6px;">
+          <label for="voiceLead"><strong>Antecipar voz:</strong> <span id="voiceLeadVal">+0.30s</span></label>
+          <input id="voiceLead" type="range" min="0.0" max="1.2" step="0.05" value="0.30" style="width:95px;" oninput="updateVoiceLead(this.value)">
+        </div>
+        <div style="display:flex; align-items:center; gap:6px;">
+          <label for="subOffset"><strong>Ajuste legenda:</strong> <span id="subOffsetVal">+0.0s</span></label>
+          <input id="subOffset" type="range" min="-2.0" max="2.0" step="0.1" value="0" style="width:90px;" oninput="updateOffset(this.value)">
         </div>
       </div>
     </section>
@@ -606,6 +638,17 @@
 
     let subtitles = [];
     let lastSpokenIdx = -1;
+    let lastDisplayedIdx = -1;
+    let autoSyncRate = true;
+    let noCutMode = true;
+    let voiceLeadSec = 0.30;
+    let subOffsetSec = 0.0;
+    let speechSeq = 0;
+    let activeUttId = "";
+    let isSpeakingNow = false;
+    let pendingCue = null;
+    let speechWatchdog = null;
+    let androidVoicesList = [];
     let musicVolume = 0.30;
     let dubVolume = 1.00;
     let prevMusicVol = 0.30;
@@ -650,6 +693,7 @@
     const masterAudio = document.getElementById("masterAudio");
     const audioBanner = document.getElementById("audioBanner");
     const subEl = document.getElementById("liveSubtitle");
+    const syncIndicator = document.getElementById("syncIndicator");
     const seekBar = document.getElementById("seekBar");
     const timeDisplay = document.getElementById("timeDisplay");
     const btnPlayPause = document.getElementById("btnPlayPause");
@@ -671,6 +715,7 @@
       if (hasAndroidBridge() && typeof window.AndroidBridge.getVoicesJson === "function") {
         try {
           const list = JSON.parse(window.AndroidBridge.getVoicesJson() || "[]");
+          androidVoicesList = list;
           if (list.length > 0) {
             sel.innerHTML = '<option value="">Padrão PT-BR</option>' + list.map(v =>
               `<option value="${escapeHtml(v.name)}">${escapeHtml(v.label)}</option>`
@@ -685,6 +730,24 @@
       if (hasAndroidBridge() && typeof window.AndroidBridge.setVoice === "function") {
         window.AndroidBridge.setVoice(name);
       }
+      const match = androidVoicesList.find(v => v.name === name);
+      if (match) {
+        const autoLead = match.local ? 0.15 : 0.45;
+        document.getElementById("voiceLead").value = autoLead;
+        updateVoiceLead(autoLead);
+      }
+    }
+
+    function updateVoiceLead(val) {
+      voiceLeadSec = parseFloat(val);
+      document.getElementById("voiceLeadVal").textContent = "+" + voiceLeadSec.toFixed(2) + "s";
+    }
+
+    function updateOffset(val) {
+      subOffsetSec = parseFloat(val);
+      document.getElementById("subOffsetVal").textContent = (subOffsetSec >= 0 ? "+" : "") + subOffsetSec.toFixed(1) + "s";
+      lastSpokenIdx = -1;
+      lastDisplayedIdx = -1;
     }
 
     function updatePitch() {
@@ -874,6 +937,10 @@
       masterAudio.playbackRate = sp;
       vidEl.playbackRate = sp;
       document.getElementById("btnSpeed").textContent = sp + "x";
+      if (!masterAudio.paused && lastDisplayedIdx !== -1 && subtitles[lastDisplayedIdx]) {
+        stopSpeech();
+        speakCue(subtitles[lastDisplayedIdx], (masterAudio.currentTime || 0) + subOffsetSec);
+      }
       showOverlay(true);
     }
 
@@ -944,28 +1011,117 @@
       document.getElementById("dubRateVal").textContent = parseFloat(document.getElementById("dubRate").value).toFixed(2) + "x";
     }
 
+    function clearSpeechWatchdog() {
+      if (speechWatchdog) {
+        clearTimeout(speechWatchdog);
+        speechWatchdog = null;
+      }
+    }
+
     function stopSpeech() {
+      speechSeq++;
+      activeUttId = "";
+      isSpeakingNow = false;
+      pendingCue = null;
+      clearSpeechWatchdog();
       if (hasAndroidBridge()) window.AndroidBridge.stopSpeech();
       else if ("speechSynthesis" in window) window.speechSynthesis.cancel();
     }
 
-    function speakText(text) {
-      if (dubVolume <= 0 || !text) return;
-      const rate = parseFloat(document.getElementById("dubRate").value);
+    function computeEffectiveRate(cue, currentTimeSec, catchUpBoost = 1.0) {
+      const baseDubRate = parseFloat(document.getElementById("dubRate").value) || 1.2;
+      const videoRate = masterAudio.playbackRate || 1.0;
+      let rate = baseDubRate * videoRate * catchUpBoost;
+
+      if (autoSyncRate && cue && cue.text) {
+        const nextStart = cue._nextStart || cue.end;
+        const rawWindow = Math.max(0.75, nextStart - currentTimeSec);
+        const realWindowSec = rawWindow / videoRate;
+        const chars = cue.text.length;
+        const neededRate = (chars / 13.5) / Math.max(0.55, realWindowSec - 0.15);
+        if (neededRate > rate) rate = neededRate;
+      }
+      return Math.max(0.75, Math.min(2.6, rate));
+    }
+
+    function handleSpeechEnded(finishedId) {
+      if (finishedId && finishedId !== activeUttId) return;
+      clearSpeechWatchdog();
+      isSpeakingNow = false;
+      activeUttId = "";
+      if (pendingCue && !masterAudio.paused) {
+        const next = pendingCue;
+        pendingCue = null;
+        const nowT = (masterAudio.currentTime || 0) + subOffsetSec;
+        const lag = nowT - next.start;
+        const boost = lag > 0.35 ? Math.min(1.35, 1.0 + lag * 0.18) : 1.0;
+        if (lag < 4.5) {
+          startUtteranceNow(next, nowT, boost);
+        }
+      }
+    }
+
+    window.onAndroidSpeechDone = function(uttId) {
+      handleSpeechEnded(uttId);
+    };
+
+    function startUtteranceNow(cue, currentTimeSec, catchUpBoost = 1.0) {
+      if (dubVolume <= 0 || !cue || !cue.text || masterAudio.paused) return;
+      const effectiveRate = computeEffectiveRate(cue, currentTimeSec, catchUpBoost);
+      const uttId = "utt_" + (++speechSeq);
+      activeUttId = uttId;
+      isSpeakingNow = true;
+
+      if (syncIndicator) {
+        syncIndicator.textContent = `🎙 Voz em ${effectiveRate.toFixed(2)}x • Antecipação +${voiceLeadSec.toFixed(2)}s`;
+      }
+
+      // Watchdog de segurança caso o motor TTS não dispare onDone
+      clearSpeechWatchdog();
+      const estMs = Math.max(2200, Math.round((cue.text.length / (11 * effectiveRate)) * 1000) + 2200);
+      speechWatchdog = setTimeout(() => handleSpeechEnded(uttId), estMs);
+
       if (hasAndroidBridge()) {
-        window.AndroidBridge.speak(text, rate, dubVolume);
+        if (typeof window.AndroidBridge.speakWithId === "function") {
+          window.AndroidBridge.speakWithId(cue.text, effectiveRate, dubVolume, uttId);
+        } else {
+          window.AndroidBridge.speak(cue.text, effectiveRate, dubVolume);
+        }
       } else if ("speechSynthesis" in window) {
         window.speechSynthesis.cancel();
-        const u = new SpeechSynthesisUtterance(text);
+        const u = new SpeechSynthesisUtterance(cue.text);
+        u.lang = "pt-BR";
+        u.rate = effectiveRate;
+        u.volume = dubVolume;
+        u.onend = () => handleSpeechEnded(uttId);
+        u.onerror = () => handleSpeechEnded(uttId);
+        window.speechSynthesis.speak(u);
+      }
+    }
+
+    function speakCue(cue, currentTimeSec) {
+      if (dubVolume <= 0 || !cue || !cue.text) return;
+      if (noCutMode && isSpeakingNow) {
+        pendingCue = cue;
+        return;
+      }
+      pendingCue = null;
+      startUtteranceNow(cue, currentTimeSec, 1.0);
+    }
+
+    function testVoice() {
+      const rate = parseFloat(document.getElementById("dubRate").value) || 1.2;
+      const msg = "Olá! Agora a voz acompanha a legenda sem atraso e sem cortar frases no meio.";
+      if (hasAndroidBridge()) {
+        window.AndroidBridge.speak(msg, rate, dubVolume);
+      } else if ("speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(msg);
         u.lang = "pt-BR";
         u.rate = rate;
         u.volume = dubVolume;
         window.speechSynthesis.speak(u);
       }
-    }
-
-    function testVoice() {
-      speakText("Olá! Esta é a voz selecionada para a tradução em português do PyPipe Dub.");
     }
 
     function formatSrtTime(sec) {
@@ -1041,6 +1197,7 @@
     masterAudio.addEventListener("seeking", () => {
       stopSpeech();
       lastSpokenIdx = -1;
+      lastDisplayedIdx = -1;
       if (currentMode === "video" && vidEl.src) vidEl.currentTime = masterAudio.currentTime;
     });
 
@@ -1059,23 +1216,40 @@
         if (Math.abs(vidEl.currentTime - t) > 0.65) vidEl.currentTime = t;
       }
 
-      if (!subtitles.length) return;
-      let activeIdx = -1;
+    });
+
+    function findActiveCueIndex(t) {
+      let found = -1;
       for (let i = 0; i < subtitles.length; i++) {
-        if (t >= subtitles[i].start && t <= subtitles[i].end) {
-          activeIdx = i;
+        if (t >= subtitles[i].start && t < subtitles[i].end) {
+          found = i;
+        } else if (subtitles[i].start > t) {
           break;
         }
       }
-      if (activeIdx !== -1) {
-        const cue = subtitles[activeIdx];
-        subEl.textContent = cue.text;
-        if (activeIdx !== lastSpokenIdx && !masterAudio.paused) {
-          lastSpokenIdx = activeIdx;
-          speakText(cue.text);
+      return found;
+    }
+
+    function syncSubtitlesTick() {
+      if (!currentTrack || !subtitles.length) return;
+      const t = (masterAudio.currentTime || 0) + subOffsetSec;
+
+      const visualIdx = findActiveCueIndex(t);
+      if (visualIdx !== -1 && visualIdx !== lastDisplayedIdx) {
+        lastDisplayedIdx = visualIdx;
+        subEl.textContent = subtitles[visualIdx].text;
+      }
+
+      if (!masterAudio.paused) {
+        const voiceT = t + voiceLeadSec;
+        const voiceIdx = findActiveCueIndex(voiceT);
+        if (voiceIdx !== -1 && voiceIdx !== lastSpokenIdx) {
+          lastSpokenIdx = voiceIdx;
+          speakCue(subtitles[voiceIdx], t);
         }
       }
-    });
+    }
+    setInterval(syncSubtitlesTick, 100);
 
     function escapeHtml(str) {
       return String(str || "").replace(/[&<>"']/g, m => ({
@@ -1216,6 +1390,8 @@
       vidEl.pause();
       subtitles = [];
       lastSpokenIdx = -1;
+      lastDisplayedIdx = -1;
+      if (syncIndicator) syncIndicator.textContent = "";
       document.getElementById("btnDlSrt").disabled = true;
       document.getElementById("btnDlTxt").disabled = true;
 
@@ -1237,7 +1413,10 @@
       }
 
       currentTrack = data;
-      subtitles = data.subtitles || [];
+      subtitles = (data.subtitles || []).map((c, idx, arr) => ({
+        ...c,
+        _nextStart: idx + 1 < arr.length ? arr[idx + 1].start : c.end
+      }));
       document.getElementById("pTitle").textContent = data.title;
       document.getElementById("pChannel").textContent = data.channel;
 
