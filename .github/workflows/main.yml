@@ -19,6 +19,9 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
       - name: Setup Python 3.11 (Chaquopy)
         uses: actions/setup-python@v5
         with:
@@ -30,10 +33,12 @@ jobs:
           gradle-version: '8.7'
 
       - name: Verify project structure
-        run: ls -la && ls -la app/
+        run: |
+          ls -la
+          ls -la app/
 
       - name: Build Debug APK
-        run: gradle :app:assembleDebug --no-daemon
+        run: gradle :app:assembleDebug --no-daemon --stacktrace
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
