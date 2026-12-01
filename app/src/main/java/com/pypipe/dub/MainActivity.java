@@ -1,9 +1,14 @@
 package com.pypipe.dub;
 
+import android.Manifest;
 import android.app.DownloadManager;
+import android.content.BroadcastReceiver;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
@@ -16,7 +21,6 @@ import android.view.View;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
-import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.widget.ProgressBar;
@@ -24,6 +28,8 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
 
 import com.chaquo.python.PyObject;
 import com.chaquo.python.Python;
@@ -40,18 +46,45 @@ import java.util.Locale;
 public class MainActivity extends AppCompatActivity {
 
     private static final String SERVER_URL = "http://127.0.0.1:5057";
-    private WebView webView;
+    private BackgroundWebView webView;
     private TextToSpeech tts;
     private boolean ttsReady = false;
+    private boolean pageLoaded = false;
+
+    private final BroadcastReceiver screenReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if (intent == null || intent.getAction() == null) return;
+            if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) {
+                notifyWebViewBackground(true);
+            } else if (Intent.ACTION_SCREEN_ON.equals(intent.getAction())
+                    || Intent.ACTION_USER_PRESENT.equals(intent.getAction())) {
+                notifyWebViewBackground(false);
+            }
+        }
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
+        if (Build.VERSION.SDK_INT >= 33) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+                    != PackageManager.PERMISSION_GRANTED) {
+                ActivityCompat.requestPermissions(this, new String[]{Manifest.permission.POST_NOTIFICATIONS}, 101);
+            }
+        }
+
+        IntentFilter filter = new IntentFilter();
+        filter.addAction(Intent.ACTION_SCREEN_OFF);
+        filter.addAction(Intent.ACTION_SCREEN_ON);
+        filter.addAction(Intent.ACTION_USER_PRESENT);
+        registerReceiver(screenReceiver, filter);
+
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.parseColor("#0D1117"));
 
-        webView = new WebView(this);
+        webView = new BackgroundWebView(this);
         webView.setBackgroundColor(Color.parseColor("#0D1117"));
         webView.setVisibility(View.INVISIBLE);
 
@@ -62,7 +95,13 @@ public class MainActivity extends AppCompatActivity {
         settings.setAllowFileAccess(true);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
 
-        webView.setWebViewClient(new WebViewClient());
+        webView.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageFinished(android.webkit.WebView view, String url) {
+                super.onPageFinished(view, url);
+                pageLoaded = true;
+            }
+        });
         webView.setWebChromeClient(new WebChromeClient());
         webView.addJavascriptInterface(new AndroidBridge(), "AndroidBridge");
 
@@ -121,6 +160,31 @@ public class MainActivity extends AppCompatActivity {
         }).start();
     }
 
+    private void notifyWebViewBackground(boolean inBg) {
+        if (webView != null && pageLoaded) {
+            runOnUiThread(() -> webView.evaluateJavascript(
+                    "window.setAppBackground && window.setAppBackground(" + inBg + ");",
+                    null
+            ));
+        }
+    }
+
+    private void startPlaybackService(String title) {
+        Intent svc = new Intent(this, PlaybackService.class);
+        if (title != null && !title.isEmpty()) {
+            svc.putExtra("title", title);
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            startForegroundService(svc);
+        } else {
+            startService(svc);
+        }
+    }
+
+    private void stopPlaybackService() {
+        stopService(new Intent(this, PlaybackService.class));
+    }
+
     private void initTts() {
         tts = new TextToSpeech(this, status -> {
             if (status == TextToSpeech.SUCCESS) {
@@ -154,16 +218,40 @@ public class MainActivity extends AppCompatActivity {
     }
 
     @Override
+    protected void onUserLeaveHint() {
+        notifyWebViewBackground(true);
+        super.onUserLeaveHint();
+    }
+
+    @Override
+    protected void onPause() {
+        // Avisa o JS antes do WebView pausar o <video>, mantendo o <audio> mestre tocando sem corte
+        notifyWebViewBackground(true);
+        super.onPause();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        notifyWebViewBackground(false);
+    }
+
+    @Override
     public void onBackPressed() {
         if (webView != null && webView.canGoBack()) {
             webView.goBack();
         } else {
-            super.onBackPressed();
+            moveTaskToBack(true);
         }
     }
 
     @Override
     protected void onDestroy() {
+        try {
+            unregisterReceiver(screenReceiver);
+        } catch (Exception ignored) {
+        }
+        stopPlaybackService();
         if (tts != null) {
             tts.stop();
             tts.shutdown();
@@ -176,6 +264,17 @@ public class MainActivity extends AppCompatActivity {
         @JavascriptInterface
         public boolean isTtsReady() {
             return ttsReady;
+        }
+
+        @JavascriptInterface
+        public void setBackgroundPlayback(boolean active, String title) {
+            runOnUiThread(() -> {
+                if (active) {
+                    startPlaybackService(title);
+                } else {
+                    stopPlaybackService();
+                }
+            });
         }
 
         @JavascriptInterface

@@ -93,6 +93,12 @@
       justify-content: space-between;
       font-size: 0.84rem;
     }
+    .bg-badge {
+      font-size: 0.78rem;
+      color: var(--green);
+      margin-top: 8px;
+      font-weight: 600;
+    }
 
     .player-card {
       background: var(--surface);
@@ -105,9 +111,15 @@
     .player-topbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
     .media-stage { background: #000; border-radius: 8px; overflow: hidden; border: 1px solid var(--border); }
     #videoPlayer { width: 100%; max-height: 360px; display: block; background: #000; }
-    #audioWrap { display: none; padding: 16px; background: #0b0f14; text-align: center; }
-    #audioWrap img { width: 140px; border-radius: 8px; margin-bottom: 8px; }
-    #audioOnlyPlayer { width: 100%; margin-top: 6px; }
+    #audioBanner { display: none; padding: 14px; background: #0b0f14; text-align: center; }
+    #audioBanner img { width: 150px; border-radius: 8px; }
+
+    .master-controls {
+      background: #11161d;
+      padding: 8px 10px;
+      border-top: 1px solid var(--border);
+    }
+    #masterAudio { width: 100%; display: block; }
 
     .subtitle-box {
       background: #090c10;
@@ -136,7 +148,7 @@
 </head>
 <body>
   <header>
-    <div class="logo">🎬 PyPipe Dub <small>Android • Vídeo + Áudio + Tradução PT-BR</small></div>
+    <div class="logo">🎬 PyPipe Dub <small>v4 • Vídeo + Tela Desligada + Tradução PT-BR</small></div>
     <form class="search-box" onsubmit="handleSearchOrUrl(event)">
       <input id="searchInput" type="text" placeholder="Pesquise vídeo ou cole link do YouTube..." required>
       <button type="submit" class="primary">Buscar</button>
@@ -176,6 +188,7 @@
         </div>
         <button type="button" onclick="testVoice()">▶ Testar Voz PT-BR</button>
       </div>
+      <div class="bg-badge">🌙 Modo Vídeo com tela desligada ativo: o som e a tradução continuam sem pausar quando você apaga a tela.</div>
     </section>
 
     <section id="playerCard" class="player-card">
@@ -188,17 +201,21 @@
       </div>
 
       <div class="media-stage">
-        <video id="videoPlayer" controls playsinline></video>
-        <div id="audioWrap">
+        <!-- Vídeo mudo sincronizado ao áudio mestre: nunca derruba o som ao apagar a tela -->
+        <video id="videoPlayer" muted playsinline></video>
+        <div id="audioBanner">
           <img id="pThumb" src="" alt="">
-          <audio id="audioOnlyPlayer" controls></audio>
         </div>
+
+        <!-- Áudio mestre: controla play/pause/barra de tempo e continua tocando com tela desligada -->
+        <div class="master-controls">
+          <audio id="masterAudio" controls></audio>
+        </div>
+
         <div class="subtitle-box">
           <div id="liveSubtitle">Carregando legendas em Português...</div>
         </div>
       </div>
-
-      <audio id="dashAudioPlayer" style="display:none;"></audio>
 
       <div class="player-info">
         <h2 id="pTitle">Carregando...</h2>
@@ -213,14 +230,14 @@
     </section>
 
     <div id="contentArea" class="grid">
-      <div class="empty-msg">Pesquise vídeos em qualquer idioma ou cole um link do YouTube para assistir com tradução em Português (Brasil) em tempo real.</div>
+      <div class="empty-msg">Pesquise vídeos em qualquer idioma ou cole um link do YouTube. Mesmo no <strong>Modo Vídeo</strong>, você pode desligar a tela que o áudio e a tradução em PT-BR continuam tocando.</div>
     </div>
   </main>
 
   <script>
     let currentTrack = null;
     let currentMode = "video";
-    let isDashSync = false;
+    let appInBackground = false;
     let subtitles = [];
     let lastSpokenIdx = -1;
     let musicVolume = 0.30;
@@ -229,14 +246,39 @@
     let prevDubVol = 1.00;
 
     const vidEl = document.getElementById("videoPlayer");
-    const dashAudEl = document.getElementById("dashAudioPlayer");
-    const audOnlyEl = document.getElementById("audioOnlyPlayer");
-    const audioWrap = document.getElementById("audioWrap");
+    const masterAudio = document.getElementById("masterAudio");
+    const audioBanner = document.getElementById("audioBanner");
     const subEl = document.getElementById("liveSubtitle");
 
     function hasAndroidBridge() {
       return typeof window.AndroidBridge !== "undefined";
     }
+
+    function setBgService(active) {
+      if (hasAndroidBridge() && typeof window.AndroidBridge.setBackgroundPlayback === "function") {
+        const title = currentTrack ? currentTrack.title : "PyPipe Dub";
+        window.AndroidBridge.setBackgroundPlayback(active, title);
+      }
+    }
+
+    // Chamado pelo MainActivity.java quando a tela desliga / liga
+    window.setAppBackground = function(inBg) {
+      appInBackground = !!inBg;
+      if (!appInBackground && currentMode === "video" && currentTrack && !masterAudio.paused) {
+        // Ao religar a tela, ressincroniza a imagem do vídeo exatamente onde o áudio está
+        if (Math.abs(vidEl.currentTime - masterAudio.currentTime) > 0.35) {
+          vidEl.currentTime = masterAudio.currentTime;
+        }
+        vidEl.muted = true;
+        vidEl.play().catch(() => {});
+      }
+    };
+
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) {
+        window.setAppBackground(false);
+      }
+    });
 
     function proxyUrl(url) {
       return url ? `/api/proxy?url=${encodeURIComponent(url)}` : "";
@@ -247,9 +289,7 @@
       document.getElementById("musicVol").value = musicVolume;
       document.getElementById("musicVolPct").textContent = Math.round(musicVolume * 100) + "%";
       document.getElementById("btnMuteMusic").textContent = musicVolume === 0 ? "🔇" : "🔊";
-      vidEl.volume = musicVolume;
-      dashAudEl.volume = musicVolume;
-      audOnlyEl.volume = musicVolume;
+      masterAudio.volume = musicVolume;
     }
 
     function setDubVolume(val) {
@@ -298,7 +338,7 @@
     }
 
     function testVoice() {
-      speakText("Olá! A tradução em tempo real em português está funcionando no seu celular.");
+      speakText("Olá! Agora tanto o modo vídeo quanto o modo áudio continuam tocando com a tela desligada.");
     }
 
     function formatSrtTime(sec) {
@@ -354,9 +394,59 @@
       }
     }
 
-    function handleTimeUpdate(el, mode) {
-      if (currentMode !== mode || !subtitles.length) return;
-      const t = el.currentTime;
+    // Tocar na imagem do vídeo alterna play/pause do áudio mestre
+    vidEl.addEventListener("click", () => {
+      if (masterAudio.paused) {
+        masterAudio.play().catch(() => {});
+      } else {
+        masterAudio.pause();
+      }
+    });
+
+    // Áudio mestre comanda tudo: legendas, dublagem e imagem do vídeo
+    masterAudio.addEventListener("play", () => {
+      masterAudio.volume = musicVolume;
+      setBgService(true);
+      if (currentMode === "video" && !appInBackground && vidEl.src) {
+        vidEl.muted = true;
+        if (Math.abs(vidEl.currentTime - masterAudio.currentTime) > 0.4) {
+          vidEl.currentTime = masterAudio.currentTime;
+        }
+        vidEl.play().catch(() => {});
+      }
+    });
+
+    masterAudio.addEventListener("pause", () => {
+      stopSpeech();
+      if (!vidEl.paused) vidEl.pause();
+    });
+
+    masterAudio.addEventListener("seeking", () => {
+      stopSpeech();
+      lastSpokenIdx = -1;
+      if (currentMode === "video" && vidEl.src) {
+        vidEl.currentTime = masterAudio.currentTime;
+      }
+    });
+
+    masterAudio.addEventListener("ratechange", () => {
+      vidEl.playbackRate = masterAudio.playbackRate;
+    });
+
+    masterAudio.addEventListener("timeupdate", () => {
+      const t = masterAudio.currentTime;
+
+      // Mantém a imagem do vídeo sincronizada quando a tela está ligada
+      if (currentMode === "video" && !appInBackground && !masterAudio.paused && vidEl.src) {
+        if (vidEl.paused && vidEl.readyState >= 2) {
+          vidEl.play().catch(() => {});
+        }
+        if (Math.abs(vidEl.currentTime - t) > 0.65) {
+          vidEl.currentTime = t;
+        }
+      }
+
+      if (!subtitles.length) return;
       let activeIdx = -1;
       for (let i = 0; i < subtitles.length; i++) {
         if (t >= subtitles[i].start && t <= subtitles[i].end) {
@@ -367,40 +457,12 @@
       if (activeIdx !== -1) {
         const cue = subtitles[activeIdx];
         subEl.textContent = cue.text;
-        if (activeIdx !== lastSpokenIdx && !el.paused) {
+        if (activeIdx !== lastSpokenIdx && !masterAudio.paused) {
           lastSpokenIdx = activeIdx;
           speakText(cue.text);
         }
       }
-    }
-
-    vidEl.addEventListener("timeupdate", () => handleTimeUpdate(vidEl, "video"));
-    vidEl.addEventListener("play", () => {
-      vidEl.volume = musicVolume;
-      if (currentMode === "video" && isDashSync) {
-        dashAudEl.volume = musicVolume;
-        dashAudEl.currentTime = vidEl.currentTime;
-        dashAudEl.play().catch(() => {});
-      }
     });
-    vidEl.addEventListener("pause", () => {
-      if (currentMode === "video") {
-        stopSpeech();
-        if (isDashSync) dashAudEl.pause();
-      }
-    });
-    vidEl.addEventListener("seeking", () => {
-      if (currentMode === "video") {
-        stopSpeech();
-        lastSpokenIdx = -1;
-        if (isDashSync) dashAudEl.currentTime = vidEl.currentTime;
-      }
-    });
-
-    audOnlyEl.addEventListener("timeupdate", () => handleTimeUpdate(audOnlyEl, "audio"));
-    audOnlyEl.addEventListener("play", () => { audOnlyEl.volume = musicVolume; });
-    audOnlyEl.addEventListener("pause", () => { if (currentMode === "audio") stopSpeech(); });
-    audOnlyEl.addEventListener("seeking", () => { if (currentMode === "audio") { stopSpeech(); lastSpokenIdx = -1; } });
 
     function escapeHtml(str) {
       return String(str || "").replace(/[&<>"']/g, m => ({
@@ -451,9 +513,8 @@
 
     async function openTrack(videoId) {
       stopSpeech();
-      dashAudEl.pause();
+      masterAudio.pause();
       vidEl.pause();
-      audOnlyEl.pause();
       subtitles = [];
       lastSpokenIdx = -1;
       document.getElementById("btnDlSrt").disabled = true;
@@ -482,7 +543,7 @@
 
       if (subtitles.length > 0) {
         document.getElementById("dubStatus").textContent = `✓ ${subtitles.length} falas (${data.subtitle_source})`;
-        subEl.textContent = "Pronto! Dê o play para assistir dublado em PT-BR.";
+        subEl.textContent = "Pronto! Pode desligar a tela a qualquer momento sem pausar.";
         document.getElementById("btnDlSrt").disabled = false;
         document.getElementById("btnDlTxt").disabled = false;
       } else {
@@ -490,58 +551,53 @@
         subEl.textContent = "Sem legendas disponíveis.";
       }
 
-      setMediaMode(currentMode);
+      // Carrega o áudio mestre primeiro (garante tela desligada em ambos os modos)
+      const audioSource = data.audio_url || data.video_url;
+      masterAudio.src = proxyUrl(audioSource);
+      masterAudio.volume = musicVolume;
+      masterAudio.load();
+
+      // Carrega o vídeo visual (mudo) se existir
+      const visualSource = data.dash_video_url || data.video_url;
+      if (visualSource) {
+        vidEl.muted = true;
+        vidEl.src = proxyUrl(visualSource);
+        vidEl.load();
+      } else {
+        vidEl.removeAttribute("src");
+      }
+
+      setMediaMode(currentMode, true);
+      masterAudio.play().catch(() => {});
     }
 
-    function setMediaMode(mode) {
+    function setMediaMode(mode, keepTime = true) {
       currentMode = mode;
       document.getElementById("btnModeVideo").classList.toggle("active", mode === "video");
       document.getElementById("btnModeAudio").classList.toggle("active", mode === "audio");
-      if (!currentTrack) return;
-      stopSpeech();
-      lastSpokenIdx = -1;
 
-      if (mode === "video") {
-        audOnlyEl.pause();
-        audioWrap.style.display = "none";
+      if (mode === "video" && currentTrack && (currentTrack.dash_video_url || currentTrack.video_url)) {
+        audioBanner.style.display = "none";
         vidEl.style.display = "block";
-        if (currentTrack.video_url) {
-          isDashSync = false;
-          dashAudEl.pause();
-          vidEl.src = proxyUrl(currentTrack.video_url);
-          vidEl.volume = musicVolume;
-          vidEl.load();
+        if (keepTime && !isNaN(masterAudio.currentTime)) {
+          vidEl.currentTime = masterAudio.currentTime;
+        }
+        if (!masterAudio.paused && !appInBackground) {
+          vidEl.muted = true;
           vidEl.play().catch(() => {});
-        } else if (currentTrack.dash_video_url && currentTrack.audio_url) {
-          isDashSync = true;
-          vidEl.src = proxyUrl(currentTrack.dash_video_url);
-          dashAudEl.src = proxyUrl(currentTrack.audio_url);
-          vidEl.volume = musicVolume;
-          dashAudEl.volume = musicVolume;
-          vidEl.load();
-          dashAudEl.load();
-          vidEl.play().catch(() => {});
-        } else {
-          setMediaMode("audio");
         }
       } else {
-        isDashSync = false;
         vidEl.pause();
-        dashAudEl.pause();
         vidEl.style.display = "none";
-        audioWrap.style.display = "block";
-        audOnlyEl.src = proxyUrl(currentTrack.audio_url || currentTrack.video_url);
-        audOnlyEl.volume = musicVolume;
-        audOnlyEl.load();
-        audOnlyEl.play().catch(() => {});
+        audioBanner.style.display = "block";
       }
     }
 
     function closePlayer() {
       stopSpeech();
-      dashAudEl.pause();
+      setBgService(false);
+      masterAudio.pause(); masterAudio.src = "";
       vidEl.pause(); vidEl.src = "";
-      audOnlyEl.pause(); audOnlyEl.src = "";
       document.getElementById("playerCard").style.display = "none";
       currentTrack = null;
     }
