@@ -43,11 +43,18 @@ chaquopy {
 
 dependencies {
     implementation 'androidx.appcompat:appcompat:1.7.0'
+    implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22')
 }
-configurations.all {
+
+configurations.configureEach {
     resolutionStrategy {
         force 'org.jetbrains.kotlin:kotlin-stdlib:1.8.22',
               'org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.8.22',
               'org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.8.22'
+
+        dependencySubstitution {
+            substitute module('org.jetbrains.kotlin:kotlin-stdlib-jdk7') using module('org.jetbrains.kotlin:kotlin-stdlib:1.8.22') because 'Evita classes duplicadas com kotlin-stdlib 1.8.22'
+            substitute module('org.jetbrains.kotlin:kotlin-stdlib-jdk8') using module('org.jetbrains.kotlin:kotlin-stdlib:1.8.22') because 'Evita classes duplicadas com kotlin-stdlib 1.8.22'
+        }
     }
 }
