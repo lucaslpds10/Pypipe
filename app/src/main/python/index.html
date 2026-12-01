@@ -2,166 +2,502 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
-  <title>PyPipe Dub v6</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>PyPipe Dub v7</title>
   <style>
     :root {
-      --bg: #0d1117;
-      --surface: #161b22;
-      --surface-2: #21262d;
-      --border: #30363d;
+      --bg: #0f0f0f;
+      --surface: #181818;
+      --surface-2: #272727;
+      --border: #303030;
+      --red: #ff0033;
       --green: #00c875;
-      --blue: #2f81f7;
-      --purple: #8957e5;
-      --text: #f0f6fc;
-      --muted: #8b949e;
+      --blue: #3ea6ff;
+      --purple: #9b6bff;
+      --text: #f1f1f1;
+      --muted: #aaaaaa;
     }
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
-    body { background: var(--bg); color: var(--text); min-height: 100vh; padding-bottom: 30px; }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: Roboto, system-ui, -apple-system, sans-serif; -webkit-tap-highlight-color: transparent; }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; padding-bottom: 36px; overflow-x: hidden; }
 
+    /* Header estilo YouTube */
     header {
-      background: var(--surface);
-      padding: 12px 14px;
+      background: var(--bg);
+      padding: 10px 12px;
       border-bottom: 1px solid var(--border);
       position: sticky;
       top: 0;
-      z-index: 20;
+      z-index: 40;
     }
-    .logo { font-size: 1.15rem; font-weight: 800; color: var(--green); margin-bottom: 8px; }
-    .logo small { color: var(--muted); font-size: 0.74rem; font-weight: 600; margin-left: 6px; }
+    .header-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+    .logo { display: flex; align-items: center; gap: 7px; font-size: 1.12rem; font-weight: 800; color: var(--text); letter-spacing: -0.3px; }
+    .logo-icon { background: var(--red); color: #fff; border-radius: 6px; padding: 2px 7px; font-size: 0.85rem; }
+    .logo small { color: var(--muted); font-size: 0.7rem; font-weight: 600; }
     .search-box { display: flex; gap: 6px; }
     .search-box input {
       flex: 1;
-      padding: 10px 12px;
-      border-radius: 8px;
+      padding: 9px 14px;
+      border-radius: 20px;
       border: 1px solid var(--border);
-      background: var(--bg);
+      background: #121212;
       color: var(--text);
       outline: none;
       font-size: 0.92rem;
     }
+    .search-box input:focus { border-color: var(--blue); }
     button {
       background: var(--surface-2);
       color: var(--text);
       border: 1px solid var(--border);
-      padding: 8px 12px;
-      border-radius: 8px;
+      padding: 7px 12px;
+      border-radius: 18px;
       cursor: pointer;
       font-weight: 600;
-      font-size: 0.85rem;
+      font-size: 0.82rem;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
     }
     button:disabled { opacity: 0.45; }
-    button.primary, button.active { background: var(--green); color: #051b11; border-color: var(--green); }
-    button.audio-btn { background: var(--blue); color: #fff; border-color: var(--blue); }
-    button.sub-btn { background: var(--purple); color: #fff; border-color: var(--purple); }
+    button.primary { background: var(--red); color: #fff; border-color: var(--red); }
+    button.active { background: var(--text); color: #0f0f0f; border-color: var(--text); }
+    button.audio-btn { background: #1d4ed8; color: #fff; border-color: #1d4ed8; }
+    button.sub-btn { background: #6d28d9; color: #fff; border-color: #6d28d9; }
 
-    main { max-width: 960px; margin: 12px auto; padding: 0 12px; }
+    main { max-width: 980px; margin: 0 auto; padding: 8px 10px; }
 
-    .mixer-panel {
+    /* Player YouTube-like */
+    .player-card {
+      background: var(--bg);
+      margin-bottom: 14px;
+      display: none;
+    }
+    .yt-stage {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      background: #000;
+      border-radius: 10px;
+      overflow: hidden;
+      user-select: none;
+    }
+    .yt-stage.audio-mode { aspect-ratio: auto; min-height: 210px; }
+    #videoPlayer {
+      width: 100%;
+      height: 100%;
+      display: block;
+      object-fit: contain;
+      background: #000;
+      transition: transform 0.2s ease;
+    }
+    #audioBanner {
+      display: none;
+      width: 100%;
+      height: 210px;
+      background: radial-gradient(circle at center, #222 0%, #090909 100%);
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      gap: 8px;
+    }
+    #audioBanner img { width: 155px; border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,0.7); }
+
+    /* Overlay controles estilo YouTube */
+    .yt-overlay {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(to bottom, rgba(0,0,0,0.68) 0%, rgba(0,0,0,0.18) 35%, rgba(0,0,0,0.18) 65%, rgba(0,0,0,0.82) 100%);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 8px 10px;
+      transition: opacity 0.22s ease;
+      z-index: 5;
+    }
+    .yt-overlay.hidden-ui { opacity: 0; pointer-events: none; }
+
+    .yt-top-bar { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+    .yt-top-left { display: flex; gap: 6px; align-items: center; }
+    .yt-top-right { display: flex; gap: 6px; align-items: center; }
+    .yt-icon-btn {
+      background: rgba(0,0,0,0.55);
+      border: none;
+      color: #fff;
+      border-radius: 50%;
+      width: 34px;
+      height: 34px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.95rem;
+      padding: 0;
+    }
+    .yt-pill-btn {
+      background: rgba(0,0,0,0.62);
+      border: 1px solid rgba(255,255,255,0.22);
+      color: #fff;
+      border-radius: 14px;
+      padding: 4px 9px;
+      font-size: 0.72rem;
+    }
+
+    .yt-center-controls {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 28px;
+    }
+    .yt-skip-btn {
+      background: rgba(0,0,0,0.5);
+      border: none;
+      color: #fff;
+      border-radius: 50%;
+      width: 44px;
+      height: 44px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      justify-content: center;
+    }
+    .yt-play-btn {
+      background: rgba(0,0,0,0.65);
+      border: 2px solid rgba(255,255,255,0.3);
+      color: #fff;
+      border-radius: 50%;
+      width: 58px;
+      height: 58px;
+      font-size: 1.5rem;
+      justify-content: center;
+    }
+
+    .yt-bottom-bar { display: flex; flex-direction: column; gap: 6px; }
+    .yt-seek-row { display: flex; align-items: center; gap: 8px; }
+    .yt-time { font-size: 0.74rem; color: #fff; font-weight: 600; min-width: 78px; }
+    #seekBar {
+      flex: 1;
+      accent-color: var(--red);
+      height: 4px;
+      cursor: pointer;
+    }
+    .yt-bottom-actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-wrap: nowrap;
+    }
+    .yt-vol-inline { display: flex; align-items: center; gap: 4px; }
+    .yt-vol-inline input[type="range"] { width: 64px; accent-color: #fff; height: 4px; }
+    .yt-right-actions { display: flex; align-items: center; gap: 5px; }
+
+    /* Legenda estilo YouTube */
+    .subtitle-box {
+      background: #0b0b0b;
+      border-left: 3px solid var(--red);
+      border-radius: 0 0 10px 10px;
+      padding: 10px 12px;
+      text-align: center;
+      min-height: 50px;
+      margin-bottom: 10px;
+    }
+    #liveSubtitle { font-size: 1rem; font-weight: 600; color: #fff; line-height: 1.35; }
+
+    /* Fullscreen Mode */
+    body.is-fullscreen header,
+    body.is-fullscreen .below-player,
+    body.is-fullscreen #channelBanner,
+    body.is-fullscreen #searchMeta,
+    body.is-fullscreen #contentArea,
+    body.is-fullscreen #loadMoreWrap { display: none !important; }
+    body.is-fullscreen main { max-width: 100%; padding: 0; margin: 0; }
+    body.is-fullscreen .player-card { margin: 0; }
+    body.is-fullscreen .yt-stage {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      aspect-ratio: auto;
+      border-radius: 0;
+      z-index: 999;
+    }
+    body.is-fullscreen .subtitle-box {
+      position: fixed;
+      left: 50%;
+      transform: translateX(-50%);
+      bottom: 62px;
+      z-index: 1000;
+      background: rgba(0,0,0,0.72);
+      border: none;
+      border-radius: 8px;
+      min-height: auto;
+      padding: 6px 12px;
+      max-width: 88vw;
+      pointer-events: none;
+    }
+
+    /* PiP Floating Mode */
+    body.is-pip header,
+    body.is-pip .below-player,
+    body.is-pip .subtitle-box,
+    body.is-pip .yt-overlay,
+    body.is-pip #channelBanner,
+    body.is-pip #searchMeta,
+    body.is-pip #contentArea,
+    body.is-pip #loadMoreWrap { display: none !important; }
+    body.is-pip main { padding: 0; margin: 0; max-width: 100%; }
+    body.is-pip .yt-stage {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      aspect-ratio: auto;
+      border-radius: 0;
+      z-index: 9999;
+    }
+
+    /* Info abaixo do player estilo YouTube */
+    .video-meta { padding: 4px 2px 10px; border-bottom: 1px solid var(--border); }
+    .video-meta h2 { font-size: 1.05rem; line-height: 1.3; margin-bottom: 8px; }
+    .channel-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 8px;
+    }
+    .channel-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--surface-2);
+      padding: 6px 12px;
+      border-radius: 20px;
+      cursor: pointer;
+      font-weight: 700;
+      font-size: 0.85rem;
+    }
+    .channel-chip span { color: var(--blue); font-size: 0.78rem; }
+    #dubStatus { color: var(--green); font-size: 0.8rem; font-weight: 600; margin-bottom: 8px; }
+    .action-strip {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 4px;
+      scrollbar-width: none;
+    }
+    .action-strip::-webkit-scrollbar { display: none; }
+    .action-strip button { flex-shrink: 0; }
+
+    /* Painéis colapsáveis (Mixer, Vozes, Equalizador) */
+    .panel-box {
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 10px;
       padding: 12px;
-      margin-bottom: 14px;
+      margin: 10px 0;
     }
-    .mixer-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
-    .vol-box {
-      background: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 10px;
-    }
-    .vol-box.music-box { border-left: 4px solid var(--blue); }
-    .vol-box.dub-box { border-left: 4px solid var(--green); }
-    .vol-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-size: 0.88rem; font-weight: 700; }
-    .vol-pct { padding: 2px 6px; border-radius: 5px; background: var(--surface-2); font-size: 0.88rem; }
-    .music-box .vol-pct { color: #58a6ff; }
-    .dub-box .vol-pct { color: var(--green); }
+    .panel-title { font-size: 0.9rem; font-weight: 700; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
+    .mixer-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+    .vol-box { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 9px; }
+    .vol-box.music-box { border-left: 3px solid var(--blue); }
+    .vol-box.dub-box { border-left: 3px solid var(--green); }
+    .vol-top { display: flex; justify-content: space-between; margin-bottom: 6px; font-size: 0.84rem; font-weight: 700; }
     .vol-row { display: flex; align-items: center; gap: 8px; }
-    .vol-row input[type="range"] { flex: 1; height: 8px; }
-    .music-box input[type="range"] { accent-color: var(--blue); }
-    .dub-box input[type="range"] { accent-color: var(--green); }
+    .vol-row input[type="range"] { flex: 1; }
 
-    .voice-bar {
+    .voice-controls {
       margin-top: 10px;
       padding-top: 10px;
       border-top: 1px solid var(--border);
-      display: flex;
-      flex-wrap: wrap;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
       gap: 10px;
-      align-items: center;
-      justify-content: space-between;
-      font-size: 0.84rem;
+      font-size: 0.82rem;
     }
-    .bg-badge {
-      font-size: 0.78rem;
-      color: var(--green);
-      margin-top: 8px;
-      font-weight: 600;
+    select {
+      width: 100%;
+      padding: 7px 10px;
+      border-radius: 8px;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      font-size: 0.82rem;
+      margin-top: 4px;
     }
 
-    .player-card {
+    /* Equalizador 5 bandas */
+    #eqPanel { display: none; }
+    .eq-presets { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+    .eq-bands {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 8px;
+      text-align: center;
+    }
+    .eq-band {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 4px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+    .eq-band label { font-size: 0.72rem; color: var(--muted); font-weight: 700; }
+    .eq-band .eq-val { font-size: 0.72rem; color: var(--green); font-weight: 700; }
+    .eq-band input[type="range"] {
+      writing-mode: bt-lr;
+      -webkit-appearance: slider-vertical;
+      width: 24px;
+      height: 95px;
+      accent-color: var(--red);
+    }
+
+    /* Banner de Canal e Resultados */
+    #channelBanner {
+      display: none;
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 10px;
       padding: 12px;
-      margin-bottom: 16px;
-      display: none;
+      margin-bottom: 12px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
     }
-    .player-topbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
-    .media-stage { background: #000; border-radius: 8px; overflow: hidden; border: 1px solid var(--border); }
-    #videoPlayer { width: 100%; max-height: 360px; display: block; background: #000; }
-    #audioBanner { display: none; padding: 14px; background: #0b0f14; text-align: center; }
-    #audioBanner img { width: 150px; border-radius: 8px; }
-
-    .master-controls {
-      background: #11161d;
-      padding: 8px 10px;
-      border-top: 1px solid var(--border);
+    #searchMeta {
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
     }
-    #masterAudio { width: 100%; display: block; }
 
-    .subtitle-box {
-      background: #090c10;
-      border-top: 3px solid var(--green);
-      padding: 12px;
-      text-align: center;
-      min-height: 60px;
-    }
-    #liveSubtitle { font-size: 1.05rem; font-weight: 600; color: #fff; line-height: 1.35; }
-    .player-info { margin-top: 10px; }
-    .player-info h2 { font-size: 1rem; margin-bottom: 4px; }
-    .player-info p { color: var(--muted); font-size: 0.82rem; }
-    #dubStatus { color: var(--green); font-size: 0.82rem; margin-top: 4px; font-weight: 600; }
-    .action-buttons { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
-
-    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 10px; }
-    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; cursor: pointer; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+    .card { background: var(--surface); border-radius: 10px; overflow: hidden; cursor: pointer; border: 1px solid #222; }
     .thumb-wrap { position: relative; aspect-ratio: 16/9; background: #000; }
     .thumb-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; }
-    .duration { position: absolute; bottom: 4px; right: 4px; background: rgba(0,0,0,0.85); padding: 2px 5px; border-radius: 4px; font-size: 0.7rem; }
+    .duration { position: absolute; bottom: 5px; right: 5px; background: rgba(0,0,0,0.85); padding: 2px 5px; border-radius: 4px; font-size: 0.7rem; font-weight: 700; }
     .card-body { padding: 8px; }
-    .card-title { font-size: 0.85rem; font-weight: 600; line-height: 1.25; margin-bottom: 4px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-    .card-channel { font-size: 0.75rem; color: var(--muted); }
+    .card-title { font-size: 0.84rem; font-weight: 600; line-height: 1.25; margin-bottom: 5px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .card-channel {
+      font-size: 0.75rem;
+      color: var(--blue);
+      display: inline-block;
+      padding: 2px 0;
+    }
     .empty-msg { color: var(--muted); padding: 28px 10px; text-align: center; grid-column: 1 / -1; font-size: 0.9rem; }
+    #loadMoreWrap { text-align: center; margin-top: 16px; display: none; }
   </style>
 </head>
 <body>
   <header>
-    <div class="logo">🎬 PyPipe Dub <small>v6 • Tela Desligada + Anti-Bot Corrigido</small></div>
+    <div class="header-top">
+      <div class="logo">
+        <span class="logo-icon">▶</span>
+        PyPipe Dub <small>v7 Pro</small>
+      </div>
+      <div style="display:flex; gap:6px;">
+        <button type="button" onclick="toggleSection('mixerBox')">🎙 Dub/Voz</button>
+        <button type="button" onclick="toggleSection('eqPanel')">🎛 EQ</button>
+      </div>
+    </div>
     <form class="search-box" onsubmit="handleSearchOrUrl(event)">
-      <input id="searchInput" type="text" placeholder="Pesquise vídeo ou cole link do YouTube..." required>
+      <input id="searchInput" type="text" placeholder="Pesquisar no YouTube (até 200 vídeos) ou colar link..." required>
       <button type="submit" class="primary">Buscar</button>
     </form>
   </header>
 
   <main>
-    <section class="mixer-panel">
+    <!-- Player estilo YouTube -->
+    <section id="playerCard" class="player-card">
+      <div id="ytStage" class="yt-stage" onclick="onStageTap(event)">
+        <video id="videoPlayer" muted playsinline></video>
+        <div id="audioBanner">
+          <img id="pThumb" src="" referrerpolicy="no-referrer" alt="">
+          <div style="font-size:0.82rem; color:#ccc;">🎧 Modo Somente Áudio</div>
+        </div>
+
+        <div id="ytOverlay" class="yt-overlay">
+          <div class="yt-top-bar">
+            <div class="yt-top-left">
+              <button type="button" class="yt-pill-btn" id="btnModeToggle" onclick="event.stopPropagation(); toggleMediaMode();">🎧 Áudio</button>
+              <button type="button" class="yt-pill-btn" id="btnZoom" onclick="event.stopPropagation(); cycleZoom();">🔍 Zoom: Ajustar</button>
+              <button type="button" class="yt-pill-btn" id="btnSpeed" onclick="event.stopPropagation(); cycleSpeed();">1x</button>
+            </div>
+            <div class="yt-top-right">
+              <button type="button" class="yt-icon-btn" title="Player Flutuante" onclick="event.stopPropagation(); enterFloatingPip();">⧉</button>
+              <button type="button" class="yt-icon-btn" title="Fechar" onclick="event.stopPropagation(); closePlayer();">✖</button>
+            </div>
+          </div>
+
+          <div class="yt-center-controls">
+            <button type="button" class="yt-skip-btn" onclick="event.stopPropagation(); seekBy(-10);">↺10</button>
+            <button type="button" class="yt-play-btn" id="btnPlayPause" onclick="event.stopPropagation(); togglePlayPause();">▶</button>
+            <button type="button" class="yt-skip-btn" onclick="event.stopPropagation(); seekBy(10);">10↻</button>
+          </div>
+
+          <div class="yt-bottom-bar" onclick="event.stopPropagation();">
+            <div class="yt-seek-row">
+              <span class="yt-time" id="timeDisplay">0:00 / 0:00</span>
+              <input id="seekBar" type="range" min="0" max="100" step="0.1" value="0" oninput="onSeekInput(this.value)" onchange="onSeekCommit(this.value)">
+            </div>
+            <div class="yt-bottom-actions">
+              <div class="yt-vol-inline">
+                <button type="button" class="yt-icon-btn" id="btnStageMute" onclick="toggleMuteMusic()">🔊</button>
+                <input id="stageVol" type="range" min="0" max="1" step="0.05" value="0.30" oninput="setMusicVolume(this.value)">
+              </div>
+              <div class="yt-right-actions">
+                <button type="button" class="yt-pill-btn" onclick="rotateScreen()">🔄 Girar</button>
+                <button type="button" class="yt-pill-btn" id="btnFullscreen" onclick="toggleFullscreen()">⛶ Tela Cheia</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Áudio mestre oculto (garante tela desligada + Web Audio EQ) -->
+      <audio id="masterAudio" style="display:none;"></audio>
+
+      <div class="subtitle-box">
+        <div id="liveSubtitle">Carregando legendas em Português...</div>
+      </div>
+
+      <div class="below-player">
+        <div class="video-meta">
+          <h2 id="pTitle">Carregando...</h2>
+          <div class="channel-row">
+            <div class="channel-chip" id="pChannelBtn" onclick="openCurrentChannel()">
+              <strong id="pChannel">Canal</strong>
+              <span>Ver vídeos do canal →</span>
+            </div>
+          </div>
+          <div id="dubStatus"></div>
+          <div class="action-strip">
+            <button type="button" onclick="enterFloatingPip()">⧉ Flutuante</button>
+            <button type="button" onclick="toggleSection('eqPanel')">🎛 Equalizador</button>
+            <button type="button" onclick="toggleSection('mixerBox')">🎙 Vozes & Dub</button>
+            <button type="button" class="audio-btn" onclick="downloadAudio()">⬇ Áudio</button>
+            <button type="button" id="btnDlSrt" class="sub-btn" onclick="downloadSubtitles('srt')" disabled>⬇ .SRT</button>
+            <button type="button" id="btnDlTxt" class="sub-btn" onclick="downloadSubtitles('txt')" disabled>⬇ .TXT</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Mixer & Opções de Voz -->
+    <section id="mixerBox" class="panel-box below-player">
+      <div class="panel-title">
+        <span>🎙 Mixer de Áudio e Opções de Voz PT-BR</span>
+        <button type="button" onclick="testVoice()">▶ Testar Voz</button>
+      </div>
       <div class="mixer-grid">
         <div class="vol-box music-box">
           <div class="vol-top">
             <label for="musicVol">🎵 Vol 1: Áudio Original</label>
-            <span id="musicVolPct" class="vol-pct">30%</span>
+            <span id="musicVolPct">30%</span>
           </div>
           <div class="vol-row">
             <button type="button" onclick="toggleMuteMusic()" id="btnMuteMusic">🔊</button>
@@ -172,7 +508,7 @@
         <div class="vol-box dub-box">
           <div class="vol-top">
             <label for="dubVol">🎙 Vol 2: Tradução PT-BR</label>
-            <span id="dubVolPct" class="vol-pct">100%</span>
+            <span id="dubVolPct">100%</span>
           </div>
           <div class="vol-row">
             <button type="button" onclick="toggleMuteDub()" id="btnMuteDub">🔊</button>
@@ -181,54 +517,82 @@
         </div>
       </div>
 
-      <div class="voice-bar">
-        <div style="display:flex; gap:8px; align-items:center;">
-          <label for="dubRate"><strong>Velocidade:</strong> <span id="dubRateVal">1.15x</span></label>
-          <input id="dubRate" type="range" min="0.8" max="1.8" step="0.05" value="1.15" oninput="updateRate()">
+      <div class="voice-controls">
+        <div>
+          <label for="voiceSelect"><strong>Voz da Tradução (Android):</strong></label>
+          <select id="voiceSelect" onchange="onVoiceChange(this.value)">
+            <option value="">Padrão PT-BR</option>
+          </select>
         </div>
-        <button type="button" onclick="testVoice()">▶ Testar Voz PT-BR</button>
-      </div>
-      <div class="bg-badge">🌙 Modo Vídeo com tela desligada + cabeçalhos de proxy sincronizados (sem erro 403).</div>
-    </section>
-
-    <section id="playerCard" class="player-card">
-      <div class="player-topbar">
-        <div style="display:flex; gap:6px; flex-wrap:wrap;">
-          <button id="btnModeVideo" class="active" onclick="setMediaMode('video')">🎬 Vídeo</button>
-          <button id="btnModeAudio" onclick="setMediaMode('audio')">🎧 Somente Áudio</button>
+        <div>
+          <label for="dubRate"><strong>Velocidade da Voz:</strong> <span id="dubRateVal">1.15x</span></label>
+          <input id="dubRate" type="range" min="0.7" max="1.8" step="0.05" value="1.15" style="width:100%; margin-top:8px;" oninput="updateRate()">
         </div>
-        <button onclick="closePlayer()">✖ Fechar</button>
-      </div>
-
-      <div class="media-stage">
-        <video id="videoPlayer" muted playsinline></video>
-        <div id="audioBanner">
-          <img id="pThumb" src="" referrerpolicy="no-referrer" alt="">
-        </div>
-
-        <div class="master-controls">
-          <audio id="masterAudio" controls></audio>
-        </div>
-
-        <div class="subtitle-box">
-          <div id="liveSubtitle">Carregando legendas em Português...</div>
-        </div>
-      </div>
-
-      <div class="player-info">
-        <h2 id="pTitle">Carregando...</h2>
-        <p id="pChannel"></p>
-        <div id="dubStatus"></div>
-        <div class="action-buttons">
-          <button class="audio-btn" onclick="downloadAudio()">⬇ Baixar Áudio</button>
-          <button id="btnDlSrt" class="sub-btn" onclick="downloadSubtitles('srt')" disabled>⬇ Legenda PT (.SRT)</button>
-          <button id="btnDlTxt" class="sub-btn" onclick="downloadSubtitles('txt')" disabled>⬇ Texto PT (.TXT)</button>
+        <div>
+          <label for="dubPitch"><strong>Tom da Voz (Grave/Agudo):</strong> <span id="dubPitchVal">1.00</span></label>
+          <input id="dubPitch" type="range" min="0.6" max="1.5" step="0.05" value="1.00" style="width:100%; margin-top:8px;" oninput="updatePitch()">
         </div>
       </div>
     </section>
 
+    <!-- Equalizador 5 Bandas -->
+    <section id="eqPanel" class="panel-box below-player">
+      <div class="panel-title">
+        <span>🎛 Equalizador de Áudio (5 Bandas)</span>
+        <button type="button" id="btnEqToggle" class="active" onclick="toggleEqEnabled()">EQ: LIGADO</button>
+      </div>
+      <div class="eq-presets">
+        <button type="button" onclick="applyEqPreset('flat')">Normal</button>
+        <button type="button" onclick="applyEqPreset('bass')">Graves +</button>
+        <button type="button" onclick="applyEqPreset('vocal')">Voz / Podcast</button>
+        <button type="button" onclick="applyEqPreset('rock')">Rock</button>
+        <button type="button" onclick="applyEqPreset('pop')">Pop</button>
+        <button type="button" onclick="applyEqPreset('electronic')">Eletrônica</button>
+      </div>
+      <div class="eq-bands">
+        <div class="eq-band">
+          <span class="eq-val" id="eqVal0">0 dB</span>
+          <input type="range" id="eqBand0" min="-12" max="12" step="1" value="0" oninput="setEqBand(0, this.value)">
+          <label>60Hz</label>
+        </div>
+        <div class="eq-band">
+          <span class="eq-val" id="eqVal1">0 dB</span>
+          <input type="range" id="eqBand1" min="-12" max="12" step="1" value="0" oninput="setEqBand(1, this.value)">
+          <label>230Hz</label>
+        </div>
+        <div class="eq-band">
+          <span class="eq-val" id="eqVal2">0 dB</span>
+          <input type="range" id="eqBand2" min="-12" max="12" step="1" value="0" oninput="setEqBand(2, this.value)">
+          <label>910Hz</label>
+        </div>
+        <div class="eq-band">
+          <span class="eq-val" id="eqVal3">0 dB</span>
+          <input type="range" id="eqBand3" min="-12" max="12" step="1" value="0" oninput="setEqBand(3, this.value)">
+          <label>3.6kHz</label>
+        </div>
+        <div class="eq-band">
+          <span class="eq-val" id="eqVal4">0 dB</span>
+          <input type="range" id="eqBand4" min="-12" max="12" step="1" value="0" oninput="setEqBand(4, this.value)">
+          <label>14kHz</label>
+        </div>
+      </div>
+    </section>
+
+    <!-- Banner de Canal -->
+    <div id="channelBanner">
+      <div>
+        <div style="font-size:0.75rem; color:var(--muted);">Canal selecionado</div>
+        <strong id="channelBannerName" style="font-size:1rem;"></strong>
+      </div>
+      <button type="button" onclick="backToSearch()">← Voltar à busca</button>
+    </div>
+
+    <div id="searchMeta"></div>
     <div id="contentArea" class="grid">
-      <div class="empty-msg">Pesquise vídeos em qualquer idioma ou cole um link do YouTube. Mesmo no <strong>Modo Vídeo</strong>, você pode desligar a tela que o áudio e a tradução em PT-BR continuam tocando.</div>
+      <div class="empty-msg">Pesquise qualquer assunto para carregar até <strong>200 vídeos</strong>, toque no nome do canal para ver mais vídeos, ou aproveite o player estilo YouTube com Equalizador, Zoom, Tela Cheia, Player Flutuante e Mini Player na tela de bloqueio.</div>
+    </div>
+    <div id="loadMoreWrap">
+      <button type="button" class="primary" id="btnLoadMore" onclick="loadMoreSearchResults()">Carregar mais vídeos (até 200)</button>
     </div>
   </main>
 
@@ -236,6 +600,10 @@
     let currentTrack = null;
     let currentMode = "video";
     let appInBackground = false;
+    let isFullscreen = false;
+    let isSeeking = false;
+    let overlayTimer = null;
+
     let subtitles = [];
     let lastSpokenIdx = -1;
     let musicVolume = 0.30;
@@ -243,21 +611,167 @@
     let prevMusicVol = 0.30;
     let prevDubVol = 1.00;
 
+    // Search state (up to 200 videos)
+    let lastSearchQuery = "";
+    let lastSearchResults = [];
+    let currentSearchLimit = 40;
+    let isLoadingMore = false;
+
+    // Zoom & Speed state
+    const ZOOM_MODES = [
+      { label: "Ajustar", fit: "contain", scale: 1.0 },
+      { label: "Preencher", fit: "cover", scale: 1.0 },
+      { label: "1.25x", fit: "cover", scale: 1.25 },
+      { label: "1.5x", fit: "cover", scale: 1.5 }
+    ];
+    let zoomIdx = 0;
+    const PLAYBACK_SPEEDS = [0.75, 1.0, 1.25, 1.5, 2.0];
+    let speedIdx = 1;
+
+    // Web Audio Equalizer state
+    let audioCtx = null;
+    let eqSource = null;
+    let eqFilters = [];
+    let eqEnabled = true;
+    const EQ_FREQS = [60, 230, 910, 3600, 14000];
+    let eqGains = [0, 0, 0, 0, 0];
+    const EQ_PRESETS = {
+      flat: [0, 0, 0, 0, 0],
+      bass: [8, 5, 0, -1, 1],
+      vocal: [-3, 1, 5, 4, 1],
+      rock: [5, 2, -2, 3, 5],
+      pop: [-1, 3, 4, 2, -1],
+      electronic: [6, 3, -1, 3, 6]
+    };
+
+    const ytStage = document.getElementById("ytStage");
+    const ytOverlay = document.getElementById("ytOverlay");
     const vidEl = document.getElementById("videoPlayer");
     const masterAudio = document.getElementById("masterAudio");
     const audioBanner = document.getElementById("audioBanner");
     const subEl = document.getElementById("liveSubtitle");
+    const seekBar = document.getElementById("seekBar");
+    const timeDisplay = document.getElementById("timeDisplay");
+    const btnPlayPause = document.getElementById("btnPlayPause");
 
     function hasAndroidBridge() {
       return typeof window.AndroidBridge !== "undefined";
     }
 
-    function setBgService(active) {
-      if (hasAndroidBridge() && typeof window.AndroidBridge.setBackgroundPlayback === "function") {
-        const title = currentTrack ? currentTrack.title : "PyPipe Dub";
-        window.AndroidBridge.setBackgroundPlayback(active, title);
+    function toggleSection(id) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.style.display = (el.style.display === "block" || (el.style.display === "" && id === "mixerBox")) ? "none" : "block";
+    }
+
+    // ---- Android Voices ----
+    window.refreshAndroidVoices = function() {
+      const sel = document.getElementById("voiceSelect");
+      if (!sel) return;
+      if (hasAndroidBridge() && typeof window.AndroidBridge.getVoicesJson === "function") {
+        try {
+          const list = JSON.parse(window.AndroidBridge.getVoicesJson() || "[]");
+          if (list.length > 0) {
+            sel.innerHTML = '<option value="">Padrão PT-BR</option>' + list.map(v =>
+              `<option value="${escapeHtml(v.name)}">${escapeHtml(v.label)}</option>`
+            ).join("");
+          }
+        } catch (e) {}
+      }
+    };
+    setTimeout(window.refreshAndroidVoices, 800);
+
+    function onVoiceChange(name) {
+      if (hasAndroidBridge() && typeof window.AndroidBridge.setVoice === "function") {
+        window.AndroidBridge.setVoice(name);
       }
     }
+
+    function updatePitch() {
+      const p = parseFloat(document.getElementById("dubPitch").value);
+      document.getElementById("dubPitchVal").textContent = p.toFixed(2);
+      if (hasAndroidBridge() && typeof window.AndroidBridge.setPitch === "function") {
+        window.AndroidBridge.setPitch(p);
+      }
+    }
+
+    // ---- Web Audio Equalizer ----
+    function initEqualizer() {
+      if (audioCtx) {
+        if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+        return;
+      }
+      try {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextClass) return;
+        audioCtx = new AudioContextClass();
+        eqSource = audioCtx.createMediaElementSource(masterAudio);
+        eqFilters = EQ_FREQS.map((freq, idx) => {
+          const f = audioCtx.createBiquadFilter();
+          f.type = idx === 0 ? "lowshelf" : (idx === EQ_FREQS.length - 1 ? "highshelf" : "peaking");
+          f.frequency.value = freq;
+          f.Q.value = 1.0;
+          f.gain.value = eqEnabled ? eqGains[idx] : 0;
+          return f;
+        });
+        let node = eqSource;
+        for (const f of eqFilters) {
+          node.connect(f);
+          node = f;
+        }
+        node.connect(audioCtx.destination);
+      } catch (e) {
+        audioCtx = null;
+      }
+    }
+
+    function setEqBand(idx, val) {
+      const g = parseFloat(val);
+      eqGains[idx] = g;
+      document.getElementById("eqBand" + idx).value = g;
+      document.getElementById("eqVal" + idx).textContent = (g > 0 ? "+" : "") + g + " dB";
+      if (eqFilters[idx]) {
+        eqFilters[idx].gain.value = eqEnabled ? g : 0;
+      }
+    }
+
+    function applyEqPreset(name) {
+      const vals = EQ_PRESETS[name] || EQ_PRESETS.flat;
+      vals.forEach((v, i) => setEqBand(i, v));
+    }
+
+    function toggleEqEnabled() {
+      eqEnabled = !eqEnabled;
+      const btn = document.getElementById("btnEqToggle");
+      btn.textContent = eqEnabled ? "EQ: LIGADO" : "EQ: DESLIGADO";
+      btn.classList.toggle("active", eqEnabled);
+      eqFilters.forEach((f, i) => { f.gain.value = eqEnabled ? eqGains[i] : 0; });
+    }
+
+    // ---- Lock Screen Service & Media Actions ----
+    let lastServiceSync = 0;
+    function syncBgService(active, force = false) {
+      if (!hasAndroidBridge() || typeof window.AndroidBridge.setBackgroundPlayback !== "function") return;
+      const now = Date.now();
+      if (!force && active && now - lastServiceSync < 3500) return;
+      lastServiceSync = now;
+      const title = currentTrack ? currentTrack.title : "PyPipe Dub";
+      const channel = currentTrack ? currentTrack.channel : "Segundo Plano";
+      const playing = !masterAudio.paused;
+      const posMs = Math.round((masterAudio.currentTime || 0) * 1000);
+      const durMs = Math.round((isFinite(masterAudio.duration) ? masterAudio.duration : 0) * 1000);
+      window.AndroidBridge.setBackgroundPlayback(active, title, channel, playing, posMs, durMs);
+    }
+
+    window.onMediaServiceAction = function(action) {
+      if (!currentTrack) return;
+      if (action === "toggle") togglePlayPause();
+      else if (action === "play") masterAudio.play().catch(() => {});
+      else if (action === "pause") masterAudio.pause();
+      else if (action === "rewind") seekBy(-10);
+      else if (action === "forward") seekBy(10);
+      else if (action === "stop") closePlayer();
+    };
 
     window.setAppBackground = function(inBg) {
       appInBackground = !!inBg;
@@ -270,17 +784,141 @@
       }
     };
 
-    document.addEventListener("visibilitychange", () => {
-      if (!document.hidden) {
-        window.setAppBackground(false);
+    window.setPipMode = function(inPip) {
+      document.body.classList.toggle("is-pip", !!inPip);
+      if (inPip) {
+        appInBackground = false;
+        if (currentMode === "video" && !masterAudio.paused && vidEl.src) {
+          vidEl.muted = true;
+          vidEl.play().catch(() => {});
+        }
       }
+    };
+
+    window.exitFullscreenFromAndroid = function() {
+      isFullscreen = false;
+      document.body.classList.remove("is-fullscreen");
+      document.getElementById("btnFullscreen").textContent = "⛶ Tela Cheia";
+    };
+
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) window.setAppBackground(false);
     });
+
+    // ---- Player Controls (YouTube Style) ----
+    function showOverlay(autoHide = true) {
+      ytOverlay.classList.remove("hidden-ui");
+      clearTimeout(overlayTimer);
+      if (autoHide && !masterAudio.paused) {
+        overlayTimer = setTimeout(() => ytOverlay.classList.add("hidden-ui"), 3500);
+      }
+    }
+
+    function onStageTap(e) {
+      if (ytOverlay.classList.contains("hidden-ui")) {
+        showOverlay(true);
+      } else {
+        ytOverlay.classList.add("hidden-ui");
+        clearTimeout(overlayTimer);
+      }
+    }
+
+    function togglePlayPause() {
+      initEqualizer();
+      if (masterAudio.paused) {
+        masterAudio.play().catch(() => {});
+      } else {
+        masterAudio.pause();
+      }
+      showOverlay(true);
+    }
+
+    function seekBy(delta) {
+      if (!isFinite(masterAudio.duration)) return;
+      const target = Math.max(0, Math.min(masterAudio.duration, masterAudio.currentTime + delta));
+      masterAudio.currentTime = target;
+      if (currentMode === "video" && vidEl.src) vidEl.currentTime = target;
+      showOverlay(true);
+    }
+
+    function onSeekInput(val) {
+      isSeeking = true;
+      if (isFinite(masterAudio.duration)) {
+        const sec = (parseFloat(val) / 100) * masterAudio.duration;
+        timeDisplay.textContent = `${fmtTime(sec)} / ${fmtTime(masterAudio.duration)}`;
+      }
+    }
+
+    function onSeekCommit(val) {
+      if (isFinite(masterAudio.duration)) {
+        const sec = (parseFloat(val) / 100) * masterAudio.duration;
+        masterAudio.currentTime = sec;
+        if (currentMode === "video" && vidEl.src) vidEl.currentTime = sec;
+      }
+      isSeeking = false;
+      showOverlay(true);
+    }
+
+    function cycleZoom() {
+      zoomIdx = (zoomIdx + 1) % ZOOM_MODES.length;
+      const m = ZOOM_MODES[zoomIdx];
+      vidEl.style.objectFit = m.fit;
+      vidEl.style.transform = `scale(${m.scale})`;
+      document.getElementById("btnZoom").textContent = "🔍 " + m.label;
+      showOverlay(true);
+    }
+
+    function cycleSpeed() {
+      speedIdx = (speedIdx + 1) % PLAYBACK_SPEEDS.length;
+      const sp = PLAYBACK_SPEEDS[speedIdx];
+      masterAudio.playbackRate = sp;
+      vidEl.playbackRate = sp;
+      document.getElementById("btnSpeed").textContent = sp + "x";
+      showOverlay(true);
+    }
+
+    function toggleFullscreen() {
+      isFullscreen = !isFullscreen;
+      document.body.classList.toggle("is-fullscreen", isFullscreen);
+      document.getElementById("btnFullscreen").textContent = isFullscreen ? "🗗 Sair" : "⛶ Tela Cheia";
+      if (hasAndroidBridge() && typeof window.AndroidBridge.setFullscreen === "function") {
+        window.AndroidBridge.setFullscreen(isFullscreen);
+      }
+      showOverlay(true);
+    }
+
+    function rotateScreen() {
+      if (hasAndroidBridge() && typeof window.AndroidBridge.toggleOrientation === "function") {
+        window.AndroidBridge.toggleOrientation();
+      }
+      showOverlay(true);
+    }
+
+    function enterFloatingPip() {
+      if (hasAndroidBridge() && typeof window.AndroidBridge.enterPipMode === "function") {
+        window.AndroidBridge.enterPipMode();
+      } else {
+        alert("Player flutuante (PiP) disponível no app Android.");
+      }
+    }
+
+    function fmtTime(sec) {
+      if (!isFinite(sec) || sec < 0) return "0:00";
+      sec = Math.floor(sec);
+      const h = Math.floor(sec / 3600);
+      const m = Math.floor((sec % 3600) / 60);
+      const s = sec % 60;
+      return h ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}` : `${m}:${String(s).padStart(2, "0")}`;
+    }
 
     function setMusicVolume(val) {
       musicVolume = parseFloat(val);
       document.getElementById("musicVol").value = musicVolume;
+      document.getElementById("stageVol").value = musicVolume;
       document.getElementById("musicVolPct").textContent = Math.round(musicVolume * 100) + "%";
-      document.getElementById("btnMuteMusic").textContent = musicVolume === 0 ? "🔇" : "🔊";
+      const icon = musicVolume === 0 ? "🔇" : "🔊";
+      document.getElementById("btnMuteMusic").textContent = icon;
+      document.getElementById("btnStageMute").textContent = icon;
       masterAudio.volume = musicVolume;
     }
 
@@ -307,11 +945,8 @@
     }
 
     function stopSpeech() {
-      if (hasAndroidBridge()) {
-        window.AndroidBridge.stopSpeech();
-      } else if ("speechSynthesis" in window) {
-        window.speechSynthesis.cancel();
-      }
+      if (hasAndroidBridge()) window.AndroidBridge.stopSpeech();
+      else if ("speechSynthesis" in window) window.speechSynthesis.cancel();
     }
 
     function speakText(text) {
@@ -330,7 +965,7 @@
     }
 
     function testVoice() {
-      speakText("Olá! A tradução em tempo real em português está pronta.");
+      speakText("Olá! Esta é a voz selecionada para a tradução em português do PyPipe Dub.");
     }
 
     function formatSrtTime(sec) {
@@ -359,18 +994,14 @@
         content = subtitles.map(c => c.text).join("\r\n");
       }
       const filename = `${sanitizeFilename(currentTrack.title)} [PT-BR].${fmt}`;
-
       if (hasAndroidBridge()) {
         window.AndroidBridge.saveTextFile(filename, content);
       } else {
         const blob = new Blob(["\uFEFF" + content], { type: "text/plain;charset=utf-8" });
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
-        a.href = url;
-        a.download = filename;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
+        a.href = url; a.download = filename;
+        document.body.appendChild(a); a.click(); a.remove();
         URL.revokeObjectURL(url);
       }
     }
@@ -379,24 +1010,17 @@
       if (!currentTrack || !currentTrack.raw_audio_url) return;
       const ext = currentTrack.audio_ext || "m4a";
       const filename = `${sanitizeFilename(currentTrack.title)}.${ext}`;
-      if (hasAndroidBridge()) {
-        window.AndroidBridge.downloadUrl(currentTrack.raw_audio_url, filename);
-      } else {
-        window.open(currentTrack.audio_proxy_url, "_blank");
-      }
+      if (hasAndroidBridge()) window.AndroidBridge.downloadUrl(currentTrack.raw_audio_url, filename);
+      else window.open(currentTrack.audio_proxy_url, "_blank");
     }
 
-    vidEl.addEventListener("click", () => {
-      if (masterAudio.paused) {
-        masterAudio.play().catch(() => {});
-      } else {
-        masterAudio.pause();
-      }
-    });
-
+    // ---- Master Audio Events ----
     masterAudio.addEventListener("play", () => {
+      initEqualizer();
       masterAudio.volume = musicVolume;
-      setBgService(true);
+      btnPlayPause.textContent = "⏸";
+      syncBgService(true, true);
+      showOverlay(true);
       if (currentMode === "video" && !appInBackground && vidEl.src) {
         vidEl.muted = true;
         if (Math.abs(vidEl.currentTime - masterAudio.currentTime) > 0.4) {
@@ -407,32 +1031,32 @@
     });
 
     masterAudio.addEventListener("pause", () => {
+      btnPlayPause.textContent = "▶";
       stopSpeech();
       if (!vidEl.paused) vidEl.pause();
+      if (currentTrack) syncBgService(true, true);
+      showOverlay(false);
     });
 
     masterAudio.addEventListener("seeking", () => {
       stopSpeech();
       lastSpokenIdx = -1;
-      if (currentMode === "video" && vidEl.src) {
-        vidEl.currentTime = masterAudio.currentTime;
-      }
-    });
-
-    masterAudio.addEventListener("ratechange", () => {
-      vidEl.playbackRate = masterAudio.playbackRate;
+      if (currentMode === "video" && vidEl.src) vidEl.currentTime = masterAudio.currentTime;
     });
 
     masterAudio.addEventListener("timeupdate", () => {
-      const t = masterAudio.currentTime;
+      const t = masterAudio.currentTime || 0;
+      const d = isFinite(masterAudio.duration) ? masterAudio.duration : 0;
+
+      if (!isSeeking && d > 0) {
+        seekBar.value = (t / d) * 100;
+        timeDisplay.textContent = `${fmtTime(t)} / ${fmtTime(d)}`;
+      }
+      if (!masterAudio.paused) syncBgService(true, false);
 
       if (currentMode === "video" && !appInBackground && !masterAudio.paused && vidEl.src) {
-        if (vidEl.paused && vidEl.readyState >= 2) {
-          vidEl.play().catch(() => {});
-        }
-        if (Math.abs(vidEl.currentTime - t) > 0.65) {
-          vidEl.currentTime = t;
-        }
+        if (vidEl.paused && vidEl.readyState >= 2) vidEl.play().catch(() => {});
+        if (Math.abs(vidEl.currentTime - t) > 0.65) vidEl.currentTime = t;
       }
 
       if (!subtitles.length) return;
@@ -464,20 +1088,104 @@
       return m ? m[1] : null;
     }
 
+    // ---- Search up to 200 videos ----
     async function handleSearchOrUrl(e) {
       e.preventDefault();
       const q = document.getElementById("searchInput").value.trim();
       const directId = extractYouTubeId(q);
       if (directId) { openTrack(directId); return; }
 
-      document.getElementById("contentArea").innerHTML = '<div class="empty-msg">Buscando...</div>';
-      const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`);
-      const data = await res.json();
-      if (data.error) {
-        document.getElementById("contentArea").innerHTML = `<div class="empty-msg">Erro: ${escapeHtml(data.error)}</div>`;
-        return;
+      document.getElementById("channelBanner").style.display = "none";
+      document.getElementById("loadMoreWrap").style.display = "none";
+      lastSearchQuery = q;
+      currentSearchLimit = 40;
+      document.getElementById("searchMeta").textContent = "Buscando vídeos...";
+      document.getElementById("contentArea").innerHTML = '<div class="empty-msg">Buscando resultados no YouTube...</div>';
+
+      try {
+        const res = await fetch(`/api/search?q=${encodeURIComponent(q)}&limit=40`);
+        const data = await res.json();
+        if (data.error) {
+          document.getElementById("contentArea").innerHTML = `<div class="empty-msg">Erro: ${escapeHtml(data.error)}</div>`;
+          return;
+        }
+        lastSearchResults = data;
+        renderList(data);
+        document.getElementById("searchMeta").textContent = `${data.length} vídeos carregados (buscando mais até 200...)`;
+
+        // Auto-carrega até 200 vídeos em segundo plano para resposta rápida + lista gigante
+        loadMoreSearchResults(true);
+      } catch (err) {
+        document.getElementById("contentArea").innerHTML = `<div class="empty-msg">Erro de conexão: ${escapeHtml(err.message)}</div>`;
       }
-      renderList(data);
+    }
+
+    async function loadMoreSearchResults(auto = false) {
+      if (isLoadingMore || !lastSearchQuery) return;
+      isLoadingMore = true;
+      const targetLimit = 200;
+      const btn = document.getElementById("btnLoadMore");
+      if (btn) { btn.disabled = true; btn.textContent = "Carregando até 200 vídeos..."; }
+
+      try {
+        const res = await fetch(`/api/search?q=${encodeURIComponent(lastSearchQuery)}&limit=${targetLimit}`);
+        const data = await res.json();
+        if (Array.isArray(data) && data.length > 0 && document.getElementById("channelBanner").style.display === "none") {
+          lastSearchResults = data;
+          currentSearchLimit = targetLimit;
+          renderList(data);
+          document.getElementById("searchMeta").textContent = `${data.length} vídeos encontrados para "${lastSearchQuery}"`;
+          document.getElementById("loadMoreWrap").style.display = "none";
+        }
+      } catch (e) {
+        if (!auto) document.getElementById("searchMeta").textContent = `${lastSearchResults.length} vídeos carregados`;
+        document.getElementById("loadMoreWrap").style.display = "block";
+      } finally {
+        isLoadingMore = false;
+        if (btn) { btn.disabled = false; btn.textContent = "Tentar carregar até 200 vídeos"; }
+      }
+    }
+
+    // ---- Channel View ----
+    async function openChannel(channelUrl, channelId, channelName) {
+      if (!channelUrl && !channelId) return;
+      document.getElementById("loadMoreWrap").style.display = "none";
+      document.getElementById("channelBanner").style.display = "flex";
+      document.getElementById("channelBannerName").textContent = channelName || "Canal";
+      document.getElementById("searchMeta").textContent = "Carregando vídeos do canal...";
+      document.getElementById("contentArea").innerHTML = '<div class="empty-msg">Carregando vídeos do canal...</div>';
+
+      const params = new URLSearchParams();
+      if (channelUrl) params.set("url", channelUrl);
+      if (channelId) params.set("id", channelId);
+      params.set("limit", "60");
+
+      try {
+        const res = await fetch(`/api/channel?${params.toString()}`);
+        const data = await res.json();
+        if (data.error) {
+          document.getElementById("contentArea").innerHTML = `<div class="empty-msg">Erro ao abrir canal: ${escapeHtml(data.error)}</div>`;
+          return;
+        }
+        document.getElementById("channelBannerName").textContent = data.channel_name || channelName || "Canal";
+        document.getElementById("searchMeta").textContent = `${(data.videos || []).length} vídeos deste canal`;
+        renderList(data.videos || []);
+      } catch (e) {
+        document.getElementById("contentArea").innerHTML = `<div class="empty-msg">Erro ao carregar canal.</div>`;
+      }
+    }
+
+    function openCurrentChannel() {
+      if (!currentTrack) return;
+      openChannel(currentTrack.channel_url, currentTrack.channel_id, currentTrack.channel);
+    }
+
+    function backToSearch() {
+      document.getElementById("channelBanner").style.display = "none";
+      document.getElementById("searchMeta").textContent = lastSearchResults.length
+        ? `${lastSearchResults.length} vídeos encontrados para "${lastSearchQuery}"`
+        : "";
+      renderList(lastSearchResults);
     }
 
     function renderList(list) {
@@ -494,7 +1202,9 @@
           </div>
           <div class="card-body">
             <div class="card-title">${escapeHtml(v.title)}</div>
-            <div class="card-channel">${escapeHtml(v.channel)}</div>
+            <div class="card-channel" onclick="event.stopPropagation(); openChannel('${escapeHtml(v.channel_url || "")}', '${escapeHtml(v.channel_id || "")}', '${escapeHtml(v.channel || "")}')">
+              📺 ${escapeHtml(v.channel)}
+            </div>
           </div>
         </div>
       `).join("");
@@ -511,10 +1221,11 @@
 
       document.getElementById("playerCard").style.display = "block";
       document.getElementById("pTitle").textContent = "Carregando vídeo e tradução PT-BR...";
-      document.getElementById("pChannel").textContent = "";
+      document.getElementById("pChannel").textContent = "Carregando canal...";
       document.getElementById("dubStatus").textContent = "";
       document.getElementById("pThumb").src = `https://i.ytimg.com/vi/${encodeURIComponent(videoId)}/hqdefault.jpg`;
       subEl.textContent = "Extraindo legendas em Português (Brasil)...";
+      showOverlay(false);
       window.scrollTo({ top: 0, behavior: "smooth" });
 
       const res = await fetch(`/api/track/${encodeURIComponent(videoId)}`);
@@ -528,59 +1239,68 @@
       currentTrack = data;
       subtitles = data.subtitles || [];
       document.getElementById("pTitle").textContent = data.title;
-      document.getElementById("pChannel").textContent = data.channel + (data.client_used ? ` • cliente: ${data.client_used}` : "");
+      document.getElementById("pChannel").textContent = data.channel;
 
       if (subtitles.length > 0) {
-        document.getElementById("dubStatus").textContent = `✓ ${subtitles.length} falas (${data.subtitle_source})`;
-        subEl.textContent = "Pronto! Pode desligar a tela a qualquer momento sem pausar.";
+        document.getElementById("dubStatus").textContent = `✓ ${subtitles.length} falas (${data.subtitle_source}) • ${data.client_used || "default"}`;
+        subEl.textContent = "Pronto! Pode desligar a tela ou ativar o player flutuante.";
         document.getElementById("btnDlSrt").disabled = false;
         document.getElementById("btnDlTxt").disabled = false;
       } else {
-        document.getElementById("dubStatus").textContent = "⚠ Vídeo sem legendas disponíveis.";
+        document.getElementById("dubStatus").textContent = `⚠ Sem legendas disponíveis • ${data.client_used || "default"}`;
         subEl.textContent = "Sem legendas disponíveis.";
       }
 
       masterAudio.src = data.audio_proxy_url || "";
       masterAudio.volume = musicVolume;
+      masterAudio.playbackRate = PLAYBACK_SPEEDS[speedIdx];
       masterAudio.load();
 
       if (data.video_proxy_url) {
         vidEl.muted = true;
         vidEl.src = data.video_proxy_url;
+        vidEl.playbackRate = PLAYBACK_SPEEDS[speedIdx];
         vidEl.load();
       } else {
         vidEl.removeAttribute("src");
       }
 
       setMediaMode(currentMode, true);
+      initEqualizer();
       masterAudio.play().catch(() => {});
+    }
+
+    function toggleMediaMode() {
+      setMediaMode(currentMode === "video" ? "audio" : "video", true);
+      showOverlay(true);
     }
 
     function setMediaMode(mode, keepTime = true) {
       currentMode = mode;
-      document.getElementById("btnModeVideo").classList.toggle("active", mode === "video");
-      document.getElementById("btnModeAudio").classList.toggle("active", mode === "audio");
-
+      const btn = document.getElementById("btnModeToggle");
       if (mode === "video" && currentTrack && currentTrack.video_proxy_url) {
+        ytStage.classList.remove("audio-mode");
         audioBanner.style.display = "none";
         vidEl.style.display = "block";
-        if (keepTime && !isNaN(masterAudio.currentTime)) {
-          vidEl.currentTime = masterAudio.currentTime;
-        }
+        btn.textContent = "🎧 Áudio";
+        if (keepTime && !isNaN(masterAudio.currentTime)) vidEl.currentTime = masterAudio.currentTime;
         if (!masterAudio.paused && !appInBackground) {
           vidEl.muted = true;
           vidEl.play().catch(() => {});
         }
       } else {
+        ytStage.classList.add("audio-mode");
         vidEl.pause();
         vidEl.style.display = "none";
-        audioBanner.style.display = "block";
+        audioBanner.style.display = "flex";
+        btn.textContent = "🎬 Vídeo";
       }
     }
 
     function closePlayer() {
       stopSpeech();
-      setBgService(false);
+      syncBgService(false, true);
+      if (isFullscreen) toggleFullscreen();
       masterAudio.pause(); masterAudio.src = "";
       vidEl.pause(); vidEl.src = "";
       document.getElementById("playerCard").style.display = "none";

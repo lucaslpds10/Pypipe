@@ -13,12 +13,10 @@ PORT = 5057
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 _SERVER_STARTED = False
 
-# Guarda URL + cabeçalhos exatos de cada stream para evitar erro 403 no proxy
 STREAM_CACHE = {}
 STREAM_CACHE_LOCK = threading.Lock()
 MAX_CACHE = 40
 
-# Tenta o padrão primeiro (que já funcionava na v4) e só alterna se o IP tomar bloqueio anti-bot
 PLAYER_CLIENT_PROFILES = [
     ("default", None),
     ("ios", ["ios"]),
@@ -290,6 +288,25 @@ def extract_video_with_fallback(video_id):
     raise RuntimeError(last_error)
 
 
+def normalize_entry(entry, fallback_channel="", fallback_ch_id="", fallback_ch_url=""):
+    vid_id = entry.get("id")
+    if not vid_id or len(str(vid_id)) != 11:
+        return None
+    ch_id = entry.get("channel_id") or fallback_ch_id or ""
+    ch_url = entry.get("channel_url") or entry.get("uploader_url") or fallback_ch_url or ""
+    if not ch_url and ch_id:
+        ch_url = f"https://www.youtube.com/channel/{ch_id}"
+    return {
+        "id": vid_id,
+        "title": entry.get("title", "Sem título"),
+        "channel": entry.get("channel") or entry.get("uploader") or fallback_channel or "Canal",
+        "channel_id": ch_id,
+        "channel_url": ch_url,
+        "duration": format_duration(entry.get("duration")),
+        "thumbnail": f"https://i.ytimg.com/vi/{vid_id}/hqdefault.jpg",
+    }
+
+
 class PyPipeHandler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         pass
@@ -329,30 +346,80 @@ class PyPipeHandler(BaseHTTPRequestHandler):
             if not q:
                 self.send_json([])
                 return
+            try:
+                limit = int((qs.get("limit") or ["40"])[0])
+            except ValueError:
+                limit = 40
+            limit = max(12, min(200, limit))
+
             ydl_opts = {
                 "quiet": True,
                 "no_warnings": True,
                 "extract_flat": True,
                 "skip_download": True,
                 "noplaylist": True,
-                "socket_timeout": 15,
+                "socket_timeout": 20,
             }
             results = []
+            seen = set()
             try:
                 with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-                    info = ydl.extract_info(f"ytsearch12:{q}", download=False)
-                    for entry in info.get("entries", []):
-                        vid_id = entry.get("id")
-                        if not vid_id:
-                            continue
-                        results.append({
-                            "id": vid_id,
-                            "title": entry.get("title", "Sem título"),
-                            "channel": entry.get("channel") or entry.get("uploader") or "Canal",
-                            "duration": format_duration(entry.get("duration")),
-                            "thumbnail": f"https://i.ytimg.com/vi/{vid_id}/hqdefault.jpg",
-                        })
+                    info = ydl.extract_info(f"ytsearch{limit}:{q}", download=False)
+                    for entry in info.get("entries", []) or []:
+                        item = normalize_entry(entry)
+                        if item and item["id"] not in seen:
+                            seen.add(item["id"])
+                            results.append(item)
                 self.send_json(results)
+            except Exception as e:
+                self.send_json({"error": str(e)}, status=500)
+            return
+
+        if path == "/api/channel":
+            ch_url = (qs.get("url") or [""])[0].strip()
+            ch_id = (qs.get("id") or [""])[0].strip()
+            try:
+                limit = int((qs.get("limit") or ["60"])[0])
+            except ValueError:
+                limit = 60
+            limit = max(12, min(120, limit))
+
+            target = ch_url
+            if not target and ch_id:
+                target = f"https://www.youtube.com/channel/{ch_id}"
+            if not target:
+                self.send_json({"error": "Canal inválido"}, status=400)
+                return
+            if not target.rstrip("/").endswith("/videos"):
+                target = target.rstrip("/") + "/videos"
+
+            ydl_opts = {
+                "quiet": True,
+                "no_warnings": True,
+                "extract_flat": True,
+                "skip_download": True,
+                "playlistend": limit,
+                "socket_timeout": 20,
+            }
+            try:
+                with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+                    info = ydl.extract_info(target, download=False)
+                ch_name = info.get("channel") or info.get("uploader") or info.get("title") or "Canal"
+                res_ch_id = info.get("channel_id") or ch_id
+                res_ch_url = info.get("channel_url") or ch_url
+                videos = []
+                seen = set()
+                for entry in info.get("entries", []) or []:
+                    item = normalize_entry(entry, ch_name, res_ch_id, res_ch_url)
+                    if item and item["id"] not in seen:
+                        seen.add(item["id"])
+                        videos.append(item)
+                self.send_json({
+                    "channel_name": ch_name,
+                    "channel_id": res_ch_id,
+                    "channel_url": res_ch_url,
+                    "videos": videos,
+                })
             except Exception as e:
                 self.send_json({"error": str(e)}, status=500)
             return
@@ -375,11 +442,16 @@ class PyPipeHandler(BaseHTTPRequestHandler):
                 audio_proxy = register_stream(audio_url, audio_headers)
                 video_proxy = register_stream(video_url, video_headers)
 
+                ch_id = info.get("channel_id") or ""
+                ch_url = info.get("channel_url") or info.get("uploader_url") or (f"https://www.youtube.com/channel/{ch_id}" if ch_id else "")
+
                 subtitles, sub_source = extract_pt_subtitles(info)
                 self.send_json({
                     "id": video_id,
                     "title": info.get("title", "Sem título"),
                     "channel": info.get("channel") or info.get("uploader") or "Canal",
+                    "channel_id": ch_id,
+                    "channel_url": ch_url,
                     "audio_proxy_url": audio_proxy,
                     "video_proxy_url": video_proxy,
                     "raw_audio_url": audio_url,

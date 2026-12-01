@@ -2,13 +2,16 @@ package com.pypipe.dub;
 
 import android.Manifest;
 import android.app.DownloadManager;
+import android.app.PictureInPictureParams;
 import android.content.BroadcastReceiver;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
@@ -16,6 +19,8 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.provider.MediaStore;
 import android.speech.tts.TextToSpeech;
+import android.speech.tts.Voice;
+import android.util.Rational;
 import android.view.Gravity;
 import android.view.View;
 import android.webkit.JavascriptInterface;
@@ -35,6 +40,9 @@ import com.chaquo.python.PyObject;
 import com.chaquo.python.Python;
 import com.chaquo.python.android.AndroidPlatform;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.OutputStream;
@@ -42,6 +50,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
+import java.util.Set;
 
 public class MainActivity extends AppCompatActivity {
 
@@ -50,6 +59,10 @@ public class MainActivity extends AppCompatActivity {
     private TextToSpeech tts;
     private boolean ttsReady = false;
     private boolean pageLoaded = false;
+    private boolean inPipMode = false;
+    private boolean isLandscape = false;
+    private boolean isFullscreen = false;
+    private float currentPitch = 1.0f;
 
     private final BroadcastReceiver screenReceiver = new BroadcastReceiver() {
         @Override
@@ -79,13 +92,19 @@ public class MainActivity extends AppCompatActivity {
         filter.addAction(Intent.ACTION_SCREEN_OFF);
         filter.addAction(Intent.ACTION_SCREEN_ON);
         filter.addAction(Intent.ACTION_USER_PRESENT);
-        registerReceiver(screenReceiver, filter);
+        ContextCompat.registerReceiver(this, screenReceiver, filter, ContextCompat.RECEIVER_EXPORTED);
+
+        PlaybackService.setActionListener(action -> runOnUiThread(() -> {
+            if (webView != null && pageLoaded) {
+                webView.evaluateJavascript("window.onMediaServiceAction && window.onMediaServiceAction('" + action + "');", null);
+            }
+        }));
 
         FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(Color.parseColor("#0D1117"));
+        root.setBackgroundColor(Color.parseColor("#0F0F0F"));
 
         webView = new BackgroundWebView(this);
-        webView.setBackgroundColor(Color.parseColor("#0D1117"));
+        webView.setBackgroundColor(Color.parseColor("#0F0F0F"));
         webView.setVisibility(View.INVISIBLE);
 
         WebSettings settings = webView.getSettings();
@@ -100,6 +119,9 @@ public class MainActivity extends AppCompatActivity {
             public void onPageFinished(android.webkit.WebView view, String url) {
                 super.onPageFinished(view, url);
                 pageLoaded = true;
+                if (ttsReady) {
+                    webView.evaluateJavascript("window.refreshAndroidVoices && window.refreshAndroidVoices();", null);
+                }
             }
         });
         webView.setWebChromeClient(new WebChromeClient());
@@ -115,8 +137,8 @@ public class MainActivity extends AppCompatActivity {
         loadingBox.addView(spinner, spParams);
 
         TextView loadingText = new TextView(this);
-        loadingText.setText("Iniciando PyPipe Dub...");
-        loadingText.setTextColor(Color.parseColor("#00C875"));
+        loadingText.setText("Iniciando PyPipe Dub v7...");
+        loadingText.setTextColor(Color.parseColor("#FF0033"));
         loadingText.setTextSize(16f);
         FrameLayout.LayoutParams txParams = new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.WRAP_CONTENT,
@@ -161,19 +183,39 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void notifyWebViewBackground(boolean inBg) {
+        if (inPipMode) inBg = false;
+        final boolean state = inBg;
         if (webView != null && pageLoaded) {
             runOnUiThread(() -> webView.evaluateJavascript(
-                    "window.setAppBackground && window.setAppBackground(" + inBg + ");",
+                    "window.setAppBackground && window.setAppBackground(" + state + ");",
                     null
             ));
         }
     }
 
-    private void startPlaybackService(String title) {
-        Intent svc = new Intent(this, PlaybackService.class);
-        if (title != null && !title.isEmpty()) {
-            svc.putExtra("title", title);
+    private void updateSystemUiFullscreen(boolean fullscreen) {
+        isFullscreen = fullscreen;
+        View decor = getWindow().getDecorView();
+        if (fullscreen) {
+            decor.setSystemUiVisibility(
+                    View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                            | View.SYSTEM_UI_FLAG_FULLSCREEN
+                            | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                            | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                            | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+            );
+        } else {
+            decor.setSystemUiVisibility(View.SYSTEM_UI_FLAG_VISIBLE);
         }
+    }
+
+    private void startOrUpdateService(String title, String channel, boolean playing, long posMs, long durMs) {
+        Intent svc = new Intent(this, PlaybackService.class);
+        if (title != null && !title.isEmpty()) svc.putExtra("title", title);
+        if (channel != null && !channel.isEmpty()) svc.putExtra("channel", channel);
+        svc.putExtra("playing", playing);
+        svc.putExtra("posMs", posMs);
+        svc.putExtra("durMs", durMs);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             startForegroundService(svc);
         } else {
@@ -193,6 +235,9 @@ public class MainActivity extends AppCompatActivity {
                     tts.setLanguage(new Locale("pt"));
                 }
                 ttsReady = true;
+                if (pageLoaded && webView != null) {
+                    runOnUiThread(() -> webView.evaluateJavascript("window.refreshAndroidVoices && window.refreshAndroidVoices();", null));
+                }
             }
         });
     }
@@ -218,14 +263,30 @@ public class MainActivity extends AppCompatActivity {
     }
 
     @Override
+    public void onPictureInPictureModeChanged(boolean isInPictureInPictureMode, Configuration newConfig) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig);
+        inPipMode = isInPictureInPictureMode;
+        if (webView != null && pageLoaded) {
+            runOnUiThread(() -> webView.evaluateJavascript(
+                    "window.setPipMode && window.setPipMode(" + isInPictureInPictureMode + ");",
+                    null
+            ));
+        }
+    }
+
+    @Override
     protected void onUserLeaveHint() {
-        notifyWebViewBackground(true);
+        if (!inPipMode) {
+            notifyWebViewBackground(true);
+        }
         super.onUserLeaveHint();
     }
 
     @Override
     protected void onPause() {
-        notifyWebViewBackground(true);
+        if (!inPipMode) {
+            notifyWebViewBackground(true);
+        }
         super.onPause();
     }
 
@@ -233,10 +294,24 @@ public class MainActivity extends AppCompatActivity {
     protected void onResume() {
         super.onResume();
         notifyWebViewBackground(false);
+        if (isFullscreen) {
+            updateSystemUiFullscreen(true);
+        }
     }
 
     @Override
     public void onBackPressed() {
+        if (isFullscreen) {
+            updateSystemUiFullscreen(false);
+            if (isLandscape) {
+                isLandscape = false;
+                setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+            }
+            if (webView != null && pageLoaded) {
+                webView.evaluateJavascript("window.exitFullscreenFromAndroid && window.exitFullscreenFromAndroid();", null);
+            }
+            return;
+        }
         if (webView != null && webView.canGoBack()) {
             webView.goBack();
         } else {
@@ -246,6 +321,7 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
+        PlaybackService.setActionListener(null);
         try {
             unregisterReceiver(screenReceiver);
         } catch (Exception ignored) {
@@ -266,12 +342,102 @@ public class MainActivity extends AppCompatActivity {
         }
 
         @JavascriptInterface
-        public void setBackgroundPlayback(boolean active, String title) {
+        public String getVoicesJson() {
+            JSONArray arr = new JSONArray();
+            if (!ttsReady || tts == null) return "[]";
+            try {
+                Set<Voice> voices = tts.getVoices();
+                if (voices != null) {
+                    int idx = 1;
+                    for (Voice v : voices) {
+                        Locale loc = v.getLocale();
+                        if (loc == null) continue;
+                        String lang = loc.getLanguage();
+                        if (!"pt".equalsIgnoreCase(lang)) continue;
+                        JSONObject o = new JSONObject();
+                        o.put("name", v.getName());
+                        String country = loc.getCountry();
+                        String region = "BR".equalsIgnoreCase(country) ? "Brasil" : ("PT".equalsIgnoreCase(country) ? "Portugal" : country);
+                        String quality = v.isNetworkConnectionRequired() ? "Online" : "Offline";
+                        o.put("label", "Voz PT-" + region + " #" + idx + " (" + quality + ")");
+                        arr.put(o);
+                        idx++;
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+            return arr.toString();
+        }
+
+        @JavascriptInterface
+        public void setVoice(String voiceName) {
+            if (!ttsReady || tts == null || voiceName == null || voiceName.isEmpty()) return;
+            runOnUiThread(() -> {
+                try {
+                    Set<Voice> voices = tts.getVoices();
+                    if (voices != null) {
+                        for (Voice v : voices) {
+                            if (voiceName.equals(v.getName())) {
+                                tts.setVoice(v);
+                                break;
+                            }
+                        }
+                    }
+                } catch (Exception ignored) {
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void setPitch(float pitch) {
+            currentPitch = Math.max(0.5f, Math.min(2.0f, pitch));
+            if (ttsReady && tts != null) {
+                runOnUiThread(() -> tts.setPitch(currentPitch));
+            }
+        }
+
+        @JavascriptInterface
+        public void setBackgroundPlayback(boolean active, String title, String channel, boolean playing, long posMs, long durMs) {
             runOnUiThread(() -> {
                 if (active) {
-                    startPlaybackService(title);
+                    startOrUpdateService(title, channel, playing, posMs, durMs);
                 } else {
                     stopPlaybackService();
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void enterPipMode() {
+            runOnUiThread(() -> {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    try {
+                        PictureInPictureParams params = new PictureInPictureParams.Builder()
+                                .setAspectRatio(new Rational(16, 9))
+                                .build();
+                        enterPictureInPictureMode(params);
+                    } catch (Exception e) {
+                        Toast.makeText(MainActivity.this, "PiP indisponível neste aparelho: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                    }
+                } else {
+                    Toast.makeText(MainActivity.this, "Player flutuante requer Android 8 ou superior.", Toast.LENGTH_SHORT).show();
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void setFullscreen(boolean enable) {
+            runOnUiThread(() -> updateSystemUiFullscreen(enable));
+        }
+
+        @JavascriptInterface
+        public void toggleOrientation() {
+            runOnUiThread(() -> {
+                isLandscape = !isLandscape;
+                if (isLandscape) {
+                    setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+                } else {
+                    setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
                 }
             });
         }
@@ -280,6 +446,7 @@ public class MainActivity extends AppCompatActivity {
         public void speak(String text, float rate, float volume) {
             if (!ttsReady || tts == null || text == null || text.trim().isEmpty()) return;
             runOnUiThread(() -> {
+                tts.setPitch(currentPitch);
                 tts.setSpeechRate(Math.max(0.5f, Math.min(2.5f, rate)));
                 Bundle params = new Bundle();
                 params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, Math.max(0f, Math.min(1f, volume)));

@@ -11,8 +11,8 @@ android {
         applicationId "com.pypipe.dub"
         minSdk 24
         targetSdk 34
-        versionCode 6
-        versionName "5.4"
+        versionCode 7
+        versionName "7.0"
 
         ndk {
             abiFilters "arm64-v8a", "armeabi-v7a"
@@ -44,4 +44,5 @@ chaquopy {
 dependencies {
     implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22')
     implementation 'androidx.appcompat:appcompat:1.6.1'
+    implementation 'androidx.media:media:1.7.0'
 }
