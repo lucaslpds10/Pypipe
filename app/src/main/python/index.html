@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
-  <title>PyPipe Dub v5</title>
+  <title>PyPipe Dub v6</title>
   <style>
     :root {
       --bg: #0d1117;
@@ -138,7 +138,7 @@
     .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 10px; }
     .card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; cursor: pointer; }
     .thumb-wrap { position: relative; aspect-ratio: 16/9; background: #000; }
-    .thumb-wrap img { width: 100%; height: 100%; object-fit: cover; }
+    .thumb-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; }
     .duration { position: absolute; bottom: 4px; right: 4px; background: rgba(0,0,0,0.85); padding: 2px 5px; border-radius: 4px; font-size: 0.7rem; }
     .card-body { padding: 8px; }
     .card-title { font-size: 0.85rem; font-weight: 600; line-height: 1.25; margin-bottom: 4px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
@@ -148,7 +148,7 @@
 </head>
 <body>
   <header>
-    <div class="logo">🎬 PyPipe Dub <small>v5 • Anti-Bot + Tela Desligada + Tradução PT-BR</small></div>
+    <div class="logo">🎬 PyPipe Dub <small>v6 • Tela Desligada + Anti-Bot Corrigido</small></div>
     <form class="search-box" onsubmit="handleSearchOrUrl(event)">
       <input id="searchInput" type="text" placeholder="Pesquise vídeo ou cole link do YouTube..." required>
       <button type="submit" class="primary">Buscar</button>
@@ -188,7 +188,7 @@
         </div>
         <button type="button" onclick="testVoice()">▶ Testar Voz PT-BR</button>
       </div>
-      <div class="bg-badge">🌙 Modo Vídeo com tela desligada + proteção anti-bot (multi-cliente) ativos.</div>
+      <div class="bg-badge">🌙 Modo Vídeo com tela desligada + cabeçalhos de proxy sincronizados (sem erro 403).</div>
     </section>
 
     <section id="playerCard" class="player-card">
@@ -203,7 +203,7 @@
       <div class="media-stage">
         <video id="videoPlayer" muted playsinline></video>
         <div id="audioBanner">
-          <img id="pThumb" src="" alt="">
+          <img id="pThumb" src="" referrerpolicy="no-referrer" alt="">
         </div>
 
         <div class="master-controls">
@@ -275,10 +275,6 @@
         window.setAppBackground(false);
       }
     });
-
-    function proxyUrl(url) {
-      return url ? `/api/proxy?url=${encodeURIComponent(url)}` : "";
-    }
 
     function setMusicVolume(val) {
       musicVolume = parseFloat(val);
@@ -380,13 +376,13 @@
     }
 
     function downloadAudio() {
-      if (!currentTrack || !currentTrack.audio_url) return;
+      if (!currentTrack || !currentTrack.raw_audio_url) return;
       const ext = currentTrack.audio_ext || "m4a";
       const filename = `${sanitizeFilename(currentTrack.title)}.${ext}`;
       if (hasAndroidBridge()) {
-        window.AndroidBridge.downloadUrl(currentTrack.audio_url, filename);
+        window.AndroidBridge.downloadUrl(currentTrack.raw_audio_url, filename);
       } else {
-        window.open(proxyUrl(currentTrack.audio_url), "_blank");
+        window.open(currentTrack.audio_proxy_url, "_blank");
       }
     }
 
@@ -493,7 +489,7 @@
       area.innerHTML = list.map(v => `
         <div class="card" onclick="openTrack('${escapeHtml(v.id)}')">
           <div class="thumb-wrap">
-            <img src="${escapeHtml(v.thumbnail)}" loading="lazy" alt="">
+            <img src="${escapeHtml(v.thumbnail)}" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='https://i.ytimg.com/vi/${escapeHtml(v.id)}/mqdefault.jpg';" loading="lazy" alt="">
             ${v.duration ? `<span class="duration">${escapeHtml(v.duration)}</span>` : ""}
           </div>
           <div class="card-body">
@@ -544,15 +540,13 @@
         subEl.textContent = "Sem legendas disponíveis.";
       }
 
-      const audioSource = data.audio_url || data.video_url;
-      masterAudio.src = proxyUrl(audioSource);
+      masterAudio.src = data.audio_proxy_url || "";
       masterAudio.volume = musicVolume;
       masterAudio.load();
 
-      const visualSource = data.dash_video_url || data.video_url;
-      if (visualSource) {
+      if (data.video_proxy_url) {
         vidEl.muted = true;
-        vidEl.src = proxyUrl(visualSource);
+        vidEl.src = data.video_proxy_url;
         vidEl.load();
       } else {
         vidEl.removeAttribute("src");
@@ -567,7 +561,7 @@
       document.getElementById("btnModeVideo").classList.toggle("active", mode === "video");
       document.getElementById("btnModeAudio").classList.toggle("active", mode === "audio");
 
-      if (mode === "video" && currentTrack && (currentTrack.dash_video_url || currentTrack.video_url)) {
+      if (mode === "video" && currentTrack && currentTrack.video_proxy_url) {
         audioBanner.style.display = "none";
         vidEl.style.display = "block";
         if (keepTime && !isNaN(masterAudio.currentTime)) {

@@ -5,6 +5,7 @@ import threading
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import yt_dlp
 
@@ -12,16 +13,40 @@ PORT = 5057
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 _SERVER_STARTED = False
 
-# Ordem de clientes do YouTube menos sujeitos ao bloqueio anti-bot em IPs móveis/compartilhados
+# Guarda URL + cabeçalhos exatos de cada stream para evitar erro 403 no proxy
+STREAM_CACHE = {}
+STREAM_CACHE_LOCK = threading.Lock()
+MAX_CACHE = 40
+
+# Tenta o padrão primeiro (que já funcionava na v4) e só alterna se o IP tomar bloqueio anti-bot
 PLAYER_CLIENT_PROFILES = [
-    ("android_vr", ["android_vr"]),
-    ("tv_embedded", ["tv_embedded"]),
-    ("tv", ["tv"]),
+    ("default", None),
     ("ios", ["ios"]),
+    ("tv_embedded", ["tv_embedded"]),
     ("android", ["android"]),
     ("mweb", ["mweb"]),
-    ("default", None),
+    ("android_vr", ["android_vr"]),
 ]
+
+
+def register_stream(url, headers):
+    if not url:
+        return None
+    token = uuid.uuid4().hex[:16]
+    clean_headers = {}
+    if isinstance(headers, dict):
+        for k, v in headers.items():
+            if k and v and k.lower() not in ("host", "range", "connection", "accept-encoding"):
+                clean_headers[str(k)] = str(v)
+    if "User-Agent" not in clean_headers:
+        clean_headers["User-Agent"] = "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/126.0.0.0 Mobile Safari/537.36"
+
+    with STREAM_CACHE_LOCK:
+        if len(STREAM_CACHE) >= MAX_CACHE:
+            oldest = next(iter(STREAM_CACHE))
+            STREAM_CACHE.pop(oldest, None)
+        STREAM_CACHE[token] = (url, clean_headers)
+    return f"/api/stream/{token}"
 
 
 def format_duration(seconds):
@@ -336,16 +361,28 @@ class PyPipeHandler(BaseHTTPRequestHandler):
             video_id = urllib.parse.unquote(path[len("/api/track/"):]).strip()
             try:
                 info, best_prog, best_dash, best_audio, client_used = extract_video_with_fallback(video_id)
-                audio_url = best_audio["url"] if best_audio else (best_prog["url"] if best_prog else None)
+                base_headers = info.get("http_headers") or {}
+
+                audio_fmt = best_audio or best_prog
+                audio_url = audio_fmt["url"] if audio_fmt else None
+                audio_headers = (audio_fmt.get("http_headers") if audio_fmt else None) or base_headers
                 audio_ext = (best_audio.get("ext") if best_audio else "m4a") or "m4a"
+
+                video_fmt = best_dash or best_prog
+                video_url = video_fmt["url"] if video_fmt else None
+                video_headers = (video_fmt.get("http_headers") if video_fmt else None) or base_headers
+
+                audio_proxy = register_stream(audio_url, audio_headers)
+                video_proxy = register_stream(video_url, video_headers)
+
                 subtitles, sub_source = extract_pt_subtitles(info)
                 self.send_json({
                     "id": video_id,
                     "title": info.get("title", "Sem título"),
                     "channel": info.get("channel") or info.get("uploader") or "Canal",
-                    "video_url": best_prog["url"] if best_prog else None,
-                    "dash_video_url": best_dash["url"] if best_dash else None,
-                    "audio_url": audio_url,
+                    "audio_proxy_url": audio_proxy,
+                    "video_proxy_url": video_proxy,
+                    "raw_audio_url": audio_url,
                     "audio_ext": audio_ext,
                     "subtitles": subtitles,
                     "subtitle_source": sub_source,
@@ -355,17 +392,20 @@ class PyPipeHandler(BaseHTTPRequestHandler):
                 self.send_json({"error": str(e)}, status=500)
             return
 
-        if path == "/api/proxy":
-            target = (qs.get("url") or [""])[0].strip()
-            if not target.startswith(("http://", "https://")):
-                self.send_json({"error": "URL inválida"}, status=400)
+        if path.startswith("/api/stream/"):
+            token = path[len("/api/stream/"):].strip()
+            with STREAM_CACHE_LOCK:
+                item = STREAM_CACHE.get(token)
+            if not item:
+                self.send_json({"error": "Stream expirado"}, status=404)
                 return
-            headers = {
-                "User-Agent": "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/126.0.0.0 Mobile Safari/537.36"
-            }
+
+            target, saved_headers = item
+            headers = dict(saved_headers)
             rng = self.headers.get("Range")
             if rng:
                 headers["Range"] = rng
+
             req = urllib.request.Request(target, headers=headers)
             try:
                 upstream = urllib.request.urlopen(req, timeout=20)
