@@ -12,6 +12,17 @@ PORT = 5057
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 _SERVER_STARTED = False
 
+# Ordem de clientes do YouTube menos sujeitos ao bloqueio anti-bot em IPs móveis/compartilhados
+PLAYER_CLIENT_PROFILES = [
+    ("android_vr", ["android_vr"]),
+    ("tv_embedded", ["tv_embedded"]),
+    ("tv", ["tv"]),
+    ("ios", ["ios"]),
+    ("android", ["android"]),
+    ("mweb", ["mweb"]),
+    ("default", None),
+]
+
 
 def format_duration(seconds):
     if not seconds:
@@ -223,6 +234,37 @@ def pick_streams(info):
     return best_prog, best_dash, best_audio
 
 
+def extract_video_with_fallback(video_id):
+    url = f"https://www.youtube.com/watch?v={video_id}"
+    last_error = "Não foi possível carregar o vídeo."
+
+    for profile_name, clients in PLAYER_CLIENT_PROFILES:
+        ydl_opts = {
+            "quiet": True,
+            "no_warnings": True,
+            "skip_download": True,
+            "noplaylist": True,
+            "writesubtitles": True,
+            "writeautomaticsub": True,
+            "socket_timeout": 15,
+            "geo_bypass": True,
+        }
+        if clients:
+            ydl_opts["extractor_args"] = {"youtube": {"player_client": clients}}
+
+        try:
+            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+                info = ydl.extract_info(url, download=False)
+            best_prog, best_dash, best_audio = pick_streams(info)
+            if best_audio or best_prog:
+                return info, best_prog, best_dash, best_audio, profile_name
+        except Exception as e:
+            last_error = str(e)
+            continue
+
+    raise RuntimeError(last_error)
+
+
 class PyPipeHandler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         pass
@@ -262,7 +304,14 @@ class PyPipeHandler(BaseHTTPRequestHandler):
             if not q:
                 self.send_json([])
                 return
-            ydl_opts = {"quiet": True, "extract_flat": True, "skip_download": True, "noplaylist": True}
+            ydl_opts = {
+                "quiet": True,
+                "no_warnings": True,
+                "extract_flat": True,
+                "skip_download": True,
+                "noplaylist": True,
+                "socket_timeout": 15,
+            }
             results = []
             try:
                 with yt_dlp.YoutubeDL(ydl_opts) as ydl:
@@ -285,17 +334,8 @@ class PyPipeHandler(BaseHTTPRequestHandler):
 
         if path.startswith("/api/track/"):
             video_id = urllib.parse.unquote(path[len("/api/track/"):]).strip()
-            ydl_opts = {
-                "quiet": True,
-                "skip_download": True,
-                "noplaylist": True,
-                "writesubtitles": True,
-                "writeautomaticsub": True,
-            }
             try:
-                with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-                    info = ydl.extract_info(f"https://www.youtube.com/watch?v={video_id}", download=False)
-                best_prog, best_dash, best_audio = pick_streams(info)
+                info, best_prog, best_dash, best_audio, client_used = extract_video_with_fallback(video_id)
                 audio_url = best_audio["url"] if best_audio else (best_prog["url"] if best_prog else None)
                 audio_ext = (best_audio.get("ext") if best_audio else "m4a") or "m4a"
                 subtitles, sub_source = extract_pt_subtitles(info)
@@ -309,6 +349,7 @@ class PyPipeHandler(BaseHTTPRequestHandler):
                     "audio_ext": audio_ext,
                     "subtitles": subtitles,
                     "subtitle_source": sub_source,
+                    "client_used": client_used,
                 })
             except Exception as e:
                 self.send_json({"error": str(e)}, status=500)

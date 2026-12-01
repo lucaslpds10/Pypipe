@@ -225,7 +225,6 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onPause() {
-        // Avisa o JS antes do WebView pausar o <video>, mantendo o <audio> mestre tocando sem corte
         notifyWebViewBackground(true);
         super.onPause();
     }

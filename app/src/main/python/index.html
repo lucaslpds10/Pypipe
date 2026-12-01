@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
-  <title>PyPipe Dub Mobile</title>
+  <title>PyPipe Dub v5</title>
   <style>
     :root {
       --bg: #0d1117;
@@ -148,7 +148,7 @@
 </head>
 <body>
   <header>
-    <div class="logo">🎬 PyPipe Dub <small>v4 • Vídeo + Tela Desligada + Tradução PT-BR</small></div>
+    <div class="logo">🎬 PyPipe Dub <small>v5 • Anti-Bot + Tela Desligada + Tradução PT-BR</small></div>
     <form class="search-box" onsubmit="handleSearchOrUrl(event)">
       <input id="searchInput" type="text" placeholder="Pesquise vídeo ou cole link do YouTube..." required>
       <button type="submit" class="primary">Buscar</button>
@@ -188,7 +188,7 @@
         </div>
         <button type="button" onclick="testVoice()">▶ Testar Voz PT-BR</button>
       </div>
-      <div class="bg-badge">🌙 Modo Vídeo com tela desligada ativo: o som e a tradução continuam sem pausar quando você apaga a tela.</div>
+      <div class="bg-badge">🌙 Modo Vídeo com tela desligada + proteção anti-bot (multi-cliente) ativos.</div>
     </section>
 
     <section id="playerCard" class="player-card">
@@ -201,13 +201,11 @@
       </div>
 
       <div class="media-stage">
-        <!-- Vídeo mudo sincronizado ao áudio mestre: nunca derruba o som ao apagar a tela -->
         <video id="videoPlayer" muted playsinline></video>
         <div id="audioBanner">
           <img id="pThumb" src="" alt="">
         </div>
 
-        <!-- Áudio mestre: controla play/pause/barra de tempo e continua tocando com tela desligada -->
         <div class="master-controls">
           <audio id="masterAudio" controls></audio>
         </div>
@@ -261,11 +259,9 @@
       }
     }
 
-    // Chamado pelo MainActivity.java quando a tela desliga / liga
     window.setAppBackground = function(inBg) {
       appInBackground = !!inBg;
       if (!appInBackground && currentMode === "video" && currentTrack && !masterAudio.paused) {
-        // Ao religar a tela, ressincroniza a imagem do vídeo exatamente onde o áudio está
         if (Math.abs(vidEl.currentTime - masterAudio.currentTime) > 0.35) {
           vidEl.currentTime = masterAudio.currentTime;
         }
@@ -338,7 +334,7 @@
     }
 
     function testVoice() {
-      speakText("Olá! Agora tanto o modo vídeo quanto o modo áudio continuam tocando com a tela desligada.");
+      speakText("Olá! A tradução em tempo real em português está pronta.");
     }
 
     function formatSrtTime(sec) {
@@ -394,7 +390,6 @@
       }
     }
 
-    // Tocar na imagem do vídeo alterna play/pause do áudio mestre
     vidEl.addEventListener("click", () => {
       if (masterAudio.paused) {
         masterAudio.play().catch(() => {});
@@ -403,7 +398,6 @@
       }
     });
 
-    // Áudio mestre comanda tudo: legendas, dublagem e imagem do vídeo
     masterAudio.addEventListener("play", () => {
       masterAudio.volume = musicVolume;
       setBgService(true);
@@ -436,7 +430,6 @@
     masterAudio.addEventListener("timeupdate", () => {
       const t = masterAudio.currentTime;
 
-      // Mantém a imagem do vídeo sincronizada quando a tela está ligada
       if (currentMode === "video" && !appInBackground && !masterAudio.paused && vidEl.src) {
         if (vidEl.paused && vidEl.readyState >= 2) {
           vidEl.play().catch(() => {});
@@ -539,7 +532,7 @@
       currentTrack = data;
       subtitles = data.subtitles || [];
       document.getElementById("pTitle").textContent = data.title;
-      document.getElementById("pChannel").textContent = data.channel;
+      document.getElementById("pChannel").textContent = data.channel + (data.client_used ? ` • cliente: ${data.client_used}` : "");
 
       if (subtitles.length > 0) {
         document.getElementById("dubStatus").textContent = `✓ ${subtitles.length} falas (${data.subtitle_source})`;
@@ -551,13 +544,11 @@
         subEl.textContent = "Sem legendas disponíveis.";
       }
 
-      // Carrega o áudio mestre primeiro (garante tela desligada em ambos os modos)
       const audioSource = data.audio_url || data.video_url;
       masterAudio.src = proxyUrl(audioSource);
       masterAudio.volume = musicVolume;
       masterAudio.load();
 
-      // Carrega o vídeo visual (mudo) se existir
       const visualSource = data.dash_video_url || data.video_url;
       if (visualSource) {
         vidEl.muted = true;

@@ -12,7 +12,6 @@ public class BackgroundWebView extends WebView {
 
     @Override
     protected void onWindowVisibilityChanged(int visibility) {
-        // Impede o WebView de pausar o áudio e os timers JS quando a tela desliga
         if (visibility != View.GONE) {
             super.onWindowVisibilityChanged(visibility);
         } else {
