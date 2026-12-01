@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+  <title>PyPipe Dub Mobile</title>
+  <style>
+    :root {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --surface-2: #21262d;
+      --border: #30363d;
+      --green: #00c875;
+      --blue: #2f81f7;
+      --purple: #8957e5;
+      --text: #f0f6fc;
+      --muted: #8b949e;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; padding-bottom: 30px; }
+
+    header {
+      background: var(--surface);
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .logo { font-size: 1.15rem; font-weight: 800; color: var(--green); margin-bottom: 8px; }
+    .logo small { color: var(--muted); font-size: 0.74rem; font-weight: 600; margin-left: 6px; }
+    .search-box { display: flex; gap: 6px; }
+    .search-box input {
+      flex: 1;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      outline: none;
+      font-size: 0.92rem;
+    }
+    button {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 8px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 0.85rem;
+    }
+    button:disabled { opacity: 0.45; }
+    button.primary, button.active { background: var(--green); color: #051b11; border-color: var(--green); }
+    button.audio-btn { background: var(--blue); color: #fff; border-color: var(--blue); }
+    button.sub-btn { background: var(--purple); color: #fff; border-color: var(--purple); }
+
+    main { max-width: 960px; margin: 12px auto; padding: 0 12px; }
+
+    .mixer-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 14px;
+    }
+    .mixer-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+    .vol-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+    }
+    .vol-box.music-box { border-left: 4px solid var(--blue); }
+    .vol-box.dub-box { border-left: 4px solid var(--green); }
+    .vol-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-size: 0.88rem; font-weight: 700; }
+    .vol-pct { padding: 2px 6px; border-radius: 5px; background: var(--surface-2); font-size: 0.88rem; }
+    .music-box .vol-pct { color: #58a6ff; }
+    .dub-box .vol-pct { color: var(--green); }
+    .vol-row { display: flex; align-items: center; gap: 8px; }
+    .vol-row input[type="range"] { flex: 1; height: 8px; }
+    .music-box input[type="range"] { accent-color: var(--blue); }
+    .dub-box input[type="range"] { accent-color: var(--green); }
+
+    .voice-bar {
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.84rem;
+    }
+
+    .player-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 16px;
+      display: none;
+    }
+    .player-topbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+    .media-stage { background: #000; border-radius: 8px; overflow: hidden; border: 1px solid var(--border); }
+    #videoPlayer { width: 100%; max-height: 360px; display: block; background: #000; }
+    #audioWrap { display: none; padding: 16px; background: #0b0f14; text-align: center; }
+    #audioWrap img { width: 140px; border-radius: 8px; margin-bottom: 8px; }
+    #audioOnlyPlayer { width: 100%; margin-top: 6px; }
+
+    .subtitle-box {
+      background: #090c10;
+      border-top: 3px solid var(--green);
+      padding: 12px;
+      text-align: center;
+      min-height: 60px;
+    }
+    #liveSubtitle { font-size: 1.05rem; font-weight: 600; color: #fff; line-height: 1.35; }
+    .player-info { margin-top: 10px; }
+    .player-info h2 { font-size: 1rem; margin-bottom: 4px; }
+    .player-info p { color: var(--muted); font-size: 0.82rem; }
+    #dubStatus { color: var(--green); font-size: 0.82rem; margin-top: 4px; font-weight: 600; }
+    .action-buttons { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 10px; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; cursor: pointer; }
+    .thumb-wrap { position: relative; aspect-ratio: 16/9; background: #000; }
+    .thumb-wrap img { width: 100%; height: 100%; object-fit: cover; }
+    .duration { position: absolute; bottom: 4px; right: 4px; background: rgba(0,0,0,0.85); padding: 2px 5px; border-radius: 4px; font-size: 0.7rem; }
+    .card-body { padding: 8px; }
+    .card-title { font-size: 0.85rem; font-weight: 600; line-height: 1.25; margin-bottom: 4px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .card-channel { font-size: 0.75rem; color: var(--muted); }
+    .empty-msg { color: var(--muted); padding: 28px 10px; text-align: center; grid-column: 1 / -1; font-size: 0.9rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="logo">🎬 PyPipe Dub <small>Android • Vídeo + Áudio + Tradução PT-BR</small></div>
+    <form class="search-box" onsubmit="handleSearchOrUrl(event)">
+      <input id="searchInput" type="text" placeholder="Pesquise vídeo ou cole link do YouTube..." required>
+      <button type="submit" class="primary">Buscar</button>
+    </form>
+  </header>
+
+  <main>
+    <section class="mixer-panel">
+      <div class="mixer-grid">
+        <div class="vol-box music-box">
+          <div class="vol-top">
+            <label for="musicVol">🎵 Vol 1: Áudio Original</label>
+            <span id="musicVolPct" class="vol-pct">30%</span>
+          </div>
+          <div class="vol-row">
+            <button type="button" onclick="toggleMuteMusic()" id="btnMuteMusic">🔊</button>
+            <input id="musicVol" type="range" min="0" max="1" step="0.05" value="0.30" oninput="setMusicVolume(this.value)">
+          </div>
+        </div>
+
+        <div class="vol-box dub-box">
+          <div class="vol-top">
+            <label for="dubVol">🎙 Vol 2: Tradução PT-BR</label>
+            <span id="dubVolPct" class="vol-pct">100%</span>
+          </div>
+          <div class="vol-row">
+            <button type="button" onclick="toggleMuteDub()" id="btnMuteDub">🔊</button>
+            <input id="dubVol" type="range" min="0" max="1" step="0.05" value="1.00" oninput="setDubVolume(this.value)">
+          </div>
+        </div>
+      </div>
+
+      <div class="voice-bar">
+        <div style="display:flex; gap:8px; align-items:center;">
+          <label for="dubRate"><strong>Velocidade:</strong> <span id="dubRateVal">1.15x</span></label>
+          <input id="dubRate" type="range" min="0.8" max="1.8" step="0.05" value="1.15" oninput="updateRate()">
+        </div>
+        <button type="button" onclick="testVoice()">▶ Testar Voz PT-BR</button>
+      </div>
+    </section>
+
+    <section id="playerCard" class="player-card">
+      <div class="player-topbar">
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <button id="btnModeVideo" class="active" onclick="setMediaMode('video')">🎬 Vídeo</button>
+          <button id="btnModeAudio" onclick="setMediaMode('audio')">🎧 Somente Áudio</button>
+        </div>
+        <button onclick="closePlayer()">✖ Fechar</button>
+      </div>
+
+      <div class="media-stage">
+        <video id="videoPlayer" controls playsinline></video>
+        <div id="audioWrap">
+          <img id="pThumb" src="" alt="">
+          <audio id="audioOnlyPlayer" controls></audio>
+        </div>
+        <div class="subtitle-box">
+          <div id="liveSubtitle">Carregando legendas em Português...</div>
+        </div>
+      </div>
+
+      <audio id="dashAudioPlayer" style="display:none;"></audio>
+
+      <div class="player-info">
+        <h2 id="pTitle">Carregando...</h2>
+        <p id="pChannel"></p>
+        <div id="dubStatus"></div>
+        <div class="action-buttons">
+          <button class="audio-btn" onclick="downloadAudio()">⬇ Baixar Áudio</button>
+          <button id="btnDlSrt" class="sub-btn" onclick="downloadSubtitles('srt')" disabled>⬇ Legenda PT (.SRT)</button>
+          <button id="btnDlTxt" class="sub-btn" onclick="downloadSubtitles('txt')" disabled>⬇ Texto PT (.TXT)</button>
+        </div>
+      </div>
+    </section>
+
+    <div id="contentArea" class="grid">
+      <div class="empty-msg">Pesquise vídeos em qualquer idioma ou cole um link do YouTube para assistir com tradução em Português (Brasil) em tempo real.</div>
+    </div>
+  </main>
+
+  <script>
+    let currentTrack = null;
+    let currentMode = "video";
+    let isDashSync = false;
+    let subtitles = [];
+    let lastSpokenIdx = -1;
+    let musicVolume = 0.30;
+    let dubVolume = 1.00;
+    let prevMusicVol = 0.30;
+    let prevDubVol = 1.00;
+
+    const vidEl = document.getElementById("videoPlayer");
+    const dashAudEl = document.getElementById("dashAudioPlayer");
+    const audOnlyEl = document.getElementById("audioOnlyPlayer");
+    const audioWrap = document.getElementById("audioWrap");
+    const subEl = document.getElementById("liveSubtitle");
+
+    function hasAndroidBridge() {
+      return typeof window.AndroidBridge !== "undefined";
+    }
+
+    function proxyUrl(url) {
+      return url ? `/api/proxy?url=${encodeURIComponent(url)}` : "";
+    }
+
+    function setMusicVolume(val) {
+      musicVolume = parseFloat(val);
+      document.getElementById("musicVol").value = musicVolume;
+      document.getElementById("musicVolPct").textContent = Math.round(musicVolume * 100) + "%";
+      document.getElementById("btnMuteMusic").textContent = musicVolume === 0 ? "🔇" : "🔊";
+      vidEl.volume = musicVolume;
+      dashAudEl.volume = musicVolume;
+      audOnlyEl.volume = musicVolume;
+    }
+
+    function setDubVolume(val) {
+      dubVolume = parseFloat(val);
+      document.getElementById("dubVol").value = dubVolume;
+      document.getElementById("dubVolPct").textContent = Math.round(dubVolume * 100) + "%";
+      document.getElementById("btnMuteDub").textContent = dubVolume === 0 ? "🔇" : "🔊";
+      if (dubVolume === 0) stopSpeech();
+    }
+
+    function toggleMuteMusic() {
+      if (musicVolume > 0) { prevMusicVol = musicVolume; setMusicVolume(0); }
+      else { setMusicVolume(prevMusicVol || 0.30); }
+    }
+
+    function toggleMuteDub() {
+      if (dubVolume > 0) { prevDubVol = dubVolume; setDubVolume(0); }
+      else { setDubVolume(prevDubVol || 1.00); }
+    }
+
+    function updateRate() {
+      document.getElementById("dubRateVal").textContent = parseFloat(document.getElementById("dubRate").value).toFixed(2) + "x";
+    }
+
+    function stopSpeech() {
+      if (hasAndroidBridge()) {
+        window.AndroidBridge.stopSpeech();
+      } else if ("speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
+    }
+
+    function speakText(text) {
+      if (dubVolume <= 0 || !text) return;
+      const rate = parseFloat(document.getElementById("dubRate").value);
+      if (hasAndroidBridge()) {
+        window.AndroidBridge.speak(text, rate, dubVolume);
+      } else if ("speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = "pt-BR";
+        u.rate = rate;
+        u.volume = dubVolume;
+        window.speechSynthesis.speak(u);
+      }
+    }
+
+    function testVoice() {
+      speakText("Olá! A tradução em tempo real em português está funcionando no seu celular.");
+    }
+
+    function formatSrtTime(sec) {
+      const totalMs = Math.max(0, Math.round(sec * 1000));
+      const ms = totalMs % 1000;
+      const totalSec = Math.floor(totalMs / 1000);
+      const s = totalSec % 60;
+      const totalMin = Math.floor(totalSec / 60);
+      const m = totalMin % 60;
+      const h = Math.floor(totalMin / 60);
+      return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")},${String(ms).padStart(3, "0")}`;
+    }
+
+    function sanitizeFilename(name) {
+      return String(name || "pypipe_dub").replace(/[\\/:*?"<>|]+/g, "_").slice(0, 70).trim();
+    }
+
+    function downloadSubtitles(fmt) {
+      if (!subtitles.length || !currentTrack) return;
+      let content = "";
+      if (fmt === "srt") {
+        content = subtitles.map((c, i) =>
+          `${i + 1}\r\n${formatSrtTime(c.start)} --> ${formatSrtTime(c.end)}\r\n${c.text}\r\n`
+        ).join("\r\n");
+      } else {
+        content = subtitles.map(c => c.text).join("\r\n");
+      }
+      const filename = `${sanitizeFilename(currentTrack.title)} [PT-BR].${fmt}`;
+
+      if (hasAndroidBridge()) {
+        window.AndroidBridge.saveTextFile(filename, content);
+      } else {
+        const blob = new Blob(["\uFEFF" + content], { type: "text/plain;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      }
+    }
+
+    function downloadAudio() {
+      if (!currentTrack || !currentTrack.audio_url) return;
+      const ext = currentTrack.audio_ext || "m4a";
+      const filename = `${sanitizeFilename(currentTrack.title)}.${ext}`;
+      if (hasAndroidBridge()) {
+        window.AndroidBridge.downloadUrl(currentTrack.audio_url, filename);
+      } else {
+        window.open(proxyUrl(currentTrack.audio_url), "_blank");
+      }
+    }
+
+    function handleTimeUpdate(el, mode) {
+      if (currentMode !== mode || !subtitles.length) return;
+      const t = el.currentTime;
+      let activeIdx = -1;
+      for (let i = 0; i < subtitles.length; i++) {
+        if (t >= subtitles[i].start && t <= subtitles[i].end) {
+          activeIdx = i;
+          break;
+        }
+      }
+      if (activeIdx !== -1) {
+        const cue = subtitles[activeIdx];
+        subEl.textContent = cue.text;
+        if (activeIdx !== lastSpokenIdx && !el.paused) {
+          lastSpokenIdx = activeIdx;
+          speakText(cue.text);
+        }
+      }
+    }
+
+    vidEl.addEventListener("timeupdate", () => handleTimeUpdate(vidEl, "video"));
+    vidEl.addEventListener("play", () => {
+      vidEl.volume = musicVolume;
+      if (currentMode === "video" && isDashSync) {
+        dashAudEl.volume = musicVolume;
+        dashAudEl.currentTime = vidEl.currentTime;
+        dashAudEl.play().catch(() => {});
+      }
+    });
+    vidEl.addEventListener("pause", () => {
+      if (currentMode === "video") {
+        stopSpeech();
+        if (isDashSync) dashAudEl.pause();
+      }
+    });
+    vidEl.addEventListener("seeking", () => {
+      if (currentMode === "video") {
+        stopSpeech();
+        lastSpokenIdx = -1;
+        if (isDashSync) dashAudEl.currentTime = vidEl.currentTime;
+      }
+    });
+
+    audOnlyEl.addEventListener("timeupdate", () => handleTimeUpdate(audOnlyEl, "audio"));
+    audOnlyEl.addEventListener("play", () => { audOnlyEl.volume = musicVolume; });
+    audOnlyEl.addEventListener("pause", () => { if (currentMode === "audio") stopSpeech(); });
+    audOnlyEl.addEventListener("seeking", () => { if (currentMode === "audio") { stopSpeech(); lastSpokenIdx = -1; } });
+
+    function escapeHtml(str) {
+      return String(str || "").replace(/[&<>"']/g, m => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[m]));
+    }
+
+    function extractYouTubeId(input) {
+      const m = input.match(/(?:v=|youtu\.be\/|shorts\/|embed\/)([A-Za-z0-9_-]{11})/);
+      return m ? m[1] : null;
+    }
+
+    async function handleSearchOrUrl(e) {
+      e.preventDefault();
+      const q = document.getElementById("searchInput").value.trim();
+      const directId = extractYouTubeId(q);
+      if (directId) { openTrack(directId); return; }
+
+      document.getElementById("contentArea").innerHTML = '<div class="empty-msg">Buscando...</div>';
+      const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`);
+      const data = await res.json();
+      if (data.error) {
+        document.getElementById("contentArea").innerHTML = `<div class="empty-msg">Erro: ${escapeHtml(data.error)}</div>`;
+        return;
+      }
+      renderList(data);
+    }
+
+    function renderList(list) {
+      const area = document.getElementById("contentArea");
+      if (!list || !list.length) {
+        area.innerHTML = '<div class="empty-msg">Nenhum resultado encontrado.</div>';
+        return;
+      }
+      area.innerHTML = list.map(v => `
+        <div class="card" onclick="openTrack('${escapeHtml(v.id)}')">
+          <div class="thumb-wrap">
+            <img src="${escapeHtml(v.thumbnail)}" loading="lazy" alt="">
+            ${v.duration ? `<span class="duration">${escapeHtml(v.duration)}</span>` : ""}
+          </div>
+          <div class="card-body">
+            <div class="card-title">${escapeHtml(v.title)}</div>
+            <div class="card-channel">${escapeHtml(v.channel)}</div>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    async function openTrack(videoId) {
+      stopSpeech();
+      dashAudEl.pause();
+      vidEl.pause();
+      audOnlyEl.pause();
+      subtitles = [];
+      lastSpokenIdx = -1;
+      document.getElementById("btnDlSrt").disabled = true;
+      document.getElementById("btnDlTxt").disabled = true;
+
+      document.getElementById("playerCard").style.display = "block";
+      document.getElementById("pTitle").textContent = "Carregando vídeo e tradução PT-BR...";
+      document.getElementById("pChannel").textContent = "";
+      document.getElementById("dubStatus").textContent = "";
+      document.getElementById("pThumb").src = `https://i.ytimg.com/vi/${encodeURIComponent(videoId)}/hqdefault.jpg`;
+      subEl.textContent = "Extraindo legendas em Português (Brasil)...";
+      window.scrollTo({ top: 0, behavior: "smooth" });
+
+      const res = await fetch(`/api/track/${encodeURIComponent(videoId)}`);
+      const data = await res.json();
+      if (data.error) {
+        document.getElementById("pTitle").textContent = "Erro: " + data.error;
+        subEl.textContent = "";
+        return;
+      }
+
+      currentTrack = data;
+      subtitles = data.subtitles || [];
+      document.getElementById("pTitle").textContent = data.title;
+      document.getElementById("pChannel").textContent = data.channel;
+
+      if (subtitles.length > 0) {
+        document.getElementById("dubStatus").textContent = `✓ ${subtitles.length} falas (${data.subtitle_source})`;
+        subEl.textContent = "Pronto! Dê o play para assistir dublado em PT-BR.";
+        document.getElementById("btnDlSrt").disabled = false;
+        document.getElementById("btnDlTxt").disabled = false;
+      } else {
+        document.getElementById("dubStatus").textContent = "⚠ Vídeo sem legendas disponíveis.";
+        subEl.textContent = "Sem legendas disponíveis.";
+      }
+
+      setMediaMode(currentMode);
+    }
+
+    function setMediaMode(mode) {
+      currentMode = mode;
+      document.getElementById("btnModeVideo").classList.toggle("active", mode === "video");
+      document.getElementById("btnModeAudio").classList.toggle("active", mode === "audio");
+      if (!currentTrack) return;
+      stopSpeech();
+      lastSpokenIdx = -1;
+
+      if (mode === "video") {
+        audOnlyEl.pause();
+        audioWrap.style.display = "none";
+        vidEl.style.display = "block";
+        if (currentTrack.video_url) {
+          isDashSync = false;
+          dashAudEl.pause();
+          vidEl.src = proxyUrl(currentTrack.video_url);
+          vidEl.volume = musicVolume;
+          vidEl.load();
+          vidEl.play().catch(() => {});
+        } else if (currentTrack.dash_video_url && currentTrack.audio_url) {
+          isDashSync = true;
+          vidEl.src = proxyUrl(currentTrack.dash_video_url);
+          dashAudEl.src = proxyUrl(currentTrack.audio_url);
+          vidEl.volume = musicVolume;
+          dashAudEl.volume = musicVolume;
+          vidEl.load();
+          dashAudEl.load();
+          vidEl.play().catch(() => {});
+        } else {
+          setMediaMode("audio");
+        }
+      } else {
+        isDashSync = false;
+        vidEl.pause();
+        dashAudEl.pause();
+        vidEl.style.display = "none";
+        audioWrap.style.display = "block";
+        audOnlyEl.src = proxyUrl(currentTrack.audio_url || currentTrack.video_url);
+        audOnlyEl.volume = musicVolume;
+        audOnlyEl.load();
+        audOnlyEl.play().catch(() => {});
+      }
+    }
+
+    function closePlayer() {
+      stopSpeech();
+      dashAudEl.pause();
+      vidEl.pause(); vidEl.src = "";
+      audOnlyEl.pause(); audOnlyEl.src = "";
+      document.getElementById("playerCard").style.display = "none";
+      currentTrack = null;
+    }
+  </script>
+</body>
+</html>
